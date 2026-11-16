@@ -1,0 +1,7 @@
+node_modules
+
+backend/.env
+backend/data/
+backend/uploads/
+backend/dist/
+frontend/dist/

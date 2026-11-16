@@ -1,0 +1,285 @@
+# Proctify Security Model (Phase 1)
+
+Phase 1 delivers secure identity, role-based access control, candidate administration,
+authenticated real-time channels, append-only audit logging and versioned database
+migrations for Proctify (Secure Adaptive Digital Assessment).
+
+The existing adaptive examination flow, violation detection, teacher dashboard,
+projector mode and certificate generation are preserved. Phase 1.2 adds explicit
+per-exam candidate eligibility and teacher-to-exam assignment (migration `007`).
+Phase 2 work (LAN/network identity binding, exam-integrity hardening) is **not**
+included.
+
+## 1. Roles and permission matrix
+
+| Capability | Admin | Teacher | Student |
+|---|---|---|---|
+| Sign in, view own profile, change own password | Yes | Yes | Yes |
+| Register (self-service) | n/a | n/a | Creates `pending` account only |
+| Create / import / approve / reject / suspend candidates | Yes | No | No |
+| Issue activation or password-reset tokens | Yes | No | No |
+| View audit log | Yes | No | No |
+| View class roster | Yes | Yes | No |
+| View a student profile | Yes | Yes | Own profile only |
+| Create / update exams and questions, upload PDFs | Yes | Yes | No |
+| Start / pause / resume / stop an exam, control students | Yes | Yes | No |
+| Monitor sessions, violations, live progress | Yes | Yes | Own session only |
+| Start an exam session, submit answers | No | No | Own session only |
+| View results and certificate | Yes | Yes | Own results only |
+| Staff socket channel | Yes | Yes | Forbidden |
+| Create additional administrators | Bootstrap CLI only | No | No |
+
+Authorization is enforced server-side in middleware and SQL predicates. The client
+never chooses its own role, user ID, student ID, session ID, roll number, system
+number or account status. Admin-only APIs are gated at router level
+(`/api/admin/*`); ownership checks compare the authenticated `req.user.id` with the
+stored row owner.
+
+## 2. Authentication architecture
+
+- **Password hashing:** bcrypt (existing `bcryptjs` dependency) with cost 12 by
+  default (`BCRYPT_ROUNDS`), including a dummy-hash comparison on unknown accounts to
+  reduce timing-based account enumeration. Hashes are re-generated on login when the
+  configured cost rises.
+- **Password policy (server-side):** minimum 10 characters, at least one letter and
+  one digit, must not contain the roll number, e-mail local part or a name part, and
+  must not be a known common password.
+- **Access token:** JWT, HS256, 15-minute lifetime, issuer `proctify`, audience
+  `proctify-web`, carrying `sub`, `role`, session ID (`sid`) and token version
+  (`tv`). Delivered in the `proctify_at` **HttpOnly** cookie. The role is re-read from
+  the database on every request; the claim is not trusted.
+- **Refresh token:** opaque 256-bit random value, stored only as a SHA-256 hash in
+  `auth_sessions`, 7-day lifetime, rotated on every refresh. Reuse of a rotated token
+  fails. Delivered in the `proctify_rt` HttpOnly cookie scoped to `/api/auth`.
+- **Revocation:** logout revokes the session row; password change, password reset,
+  suspension, rejection and deactivation bump `users.tokenVersion` and revoke all
+  sessions, so existing access and refresh cookies stop working immediately.
+- **Cookies:** `HttpOnly`, `SameSite=Lax`, `Path=/` for access, `Path=/api/auth` for
+  refresh, `Secure` when `COOKIE_SECURE=true` (always in production). No credential
+  is stored in `localStorage` or `sessionStorage`.
+- **Production fail-closed:** startup throws if `JWT_SECRET` is missing or shorter
+  than 32 characters, or if `ALLOWED_ORIGINS` is empty. There is **no** fallback
+  secret. In development only, an ephemeral random secret is generated per process.
+- **Login throttling:** in-memory per-IP and per-identifier attempt limiter with a
+  lockout window and `Retry-After` response. Failed logins return the same generic
+  error for unknown users, wrong passwords and inactive accounts' credential phase.
+- **CSRF:** Protection is layered and does not rely on a synchronizer token:
+  1. **SameSite=Lax** on both auth cookies means browsers do not attach credentials to
+     cross-site `POST`/`PATCH`/`DELETE` requests.
+  2. **Origin allowlist** (`createOriginGuard` in `src/app.ts`) rejects any
+     state-changing request whose `Origin` header is present but not in
+     `ALLOWED_ORIGINS` with `403 ORIGIN_NOT_ALLOWED`, in production.
+  3. **Credentialed CORS** only reflects allowed origins, so cross-origin JavaScript
+     cannot read responses or send credentialed requests from other sites.
+  4. Tokens are HttpOnly and never readable from JavaScript, so a script injected into
+     another origin cannot replay them.
+
+  Requests without an `Origin` header (same-origin navigations, non-browser API
+  clients) are allowed; the cookie `SameSite` policy is what protects browser
+  requests in that case. This is verified by `tests/security.test.ts`.
+
+## 3. Account lifecycle
+
+1. **Self-registration:** name, roll number, e-mail, department, system number and
+   password. The account is created with `status = pending`; it cannot sign in or use
+   the API until an administrator approves it. Duplicate roll numbers/e-mails are
+   rejected (roll numbers are compared case-insensitively).
+2. **Administrator-created accounts:** admins can create `student` or `teacher`
+   accounts. A one-time activation token can be returned instead of a password.
+   API-created administrators are rejected; use the bootstrap CLI.
+3. **CSV import:** headers `name,rollNo,email,department,systemNo`. Headers such as
+   `role` or `password` are rejected. Invalid rows are reported individually and do
+   not abort the import. Imported candidates have no password, `pending` status and a
+   one-time activation token.
+4. **Approval:** `POST /api/admin/candidates/:id/approve` sets `active`; only then can
+   the candidate sign in.
+5. **Rejection / suspension:** blocks login, revokes all sessions and disconnects
+   active sockets. Suspension is reversible via `activate`.
+6. **Activation:** `POST /api/auth/activate` consumes a single-use, hashed,
+   24-hour token and sets a password. Activation does **not** imply approval.
+7. **Password reset:** public requests return a generic response and are audited only
+   (no mail transport is configured). Administrators issue a one-time reset token;
+   confirmation sets the new password and revokes all sessions.
+
+One-time tokens are inspected before being consumed, so a rejected weak password does
+not burn the token. Tokens are stored hashed and never written to logs or audit rows.
+
+## 4. Administrator bootstrap
+
+```bash
+cd backend
+npm run create-admin
+# or:
+ADMIN_PASSWORD='...' npm run create-admin -- --name "Owner" --roll-no ADMIN001 --email owner@example.edu
+```
+
+The CLI prompts for a hidden password, enforces the password policy and creates a single
+`admin` account. There is no default administrator password and no HTTP endpoint that
+creates or elevates administrators. If the account already exists, the CLI refuses to
+overwrite it.
+
+## 5. Database migrations, backup and rollback
+
+Migrations are versioned in `backend/src/db/migrations.ts` and recorded in
+`schema_migrations`. They run automatically at startup inside transactions (with
+foreign-key checks around the users-table rebuild).
+
+- `001` baseline schema
+- `002` identity roles, account status, e-mail, token version (backward-compatible
+  users rebuild; existing accounts keep their role and are **not** auto-promoted)
+- `003` `auth_sessions`
+- `004` one-time account tokens
+- `005` append-only `audit_logs` + no-update/no-delete triggers
+- `006` query indexes
+
+**Before upgrading a real deployment:** stop the server and back up the SQLite
+database, including the WAL files:
+
+```bash
+cp backend/data/secureassess.db   backup/secureassess.db
+cp backend/data/secureassess.db-wal backup/ 2>/dev/null || true
+cp backend/data/secureassess.db-shm backup/ 2>/dev/null || true
+```
+
+There are no down migrations. Rollback means restoring the pre-upgrade database file
+with the previous application version. Migrations are additive and preserve rows;
+the users table rebuild is the only structural rewrite, and it is verified with
+`PRAGMA foreign_key_check`.
+
+Each test file runs in its own process and `tests/setup.ts` creates a unique OS temp
+directory per process (`fs.mkdtempSync`, prefix `proctify-test-`), runs migrations
+against it, closes the SQLite handle on exit and deletes the directory. Test suites
+therefore share no mutable database state, and running them in any order (or serially)
+produces identical results. The real `backend/data/secureassess.db` is never touched.
+
+## 6. Audit logging
+
+`audit_logs` records authentication, registration, approval/rejection, suspension,
+activation, password changes/resets and import summaries with actor, target, IP,
+user-agent and sanitized metadata. `sanitizeMetadata()` drops any key matching
+`/pass|secret|token|hash|cookie|authorization|otp|csrf/i` **at every nesting depth
+(up to two levels)**, so plaintext passwords, bcrypt hashes, access/refresh JWTs,
+activation and reset tokens, cookie values, `Authorization` headers and secrets nested
+inside metadata objects cannot reach a row. `tests/security.test.ts` asserts this with
+a nested payload, and `tests/audit.test.ts` asserts that real issued tokens never
+appear in stored rows. SQLite triggers reject `UPDATE` and `DELETE` on audit rows.
+
+This is append-oriented application behaviour. It is **not** tamper-proof against an
+attacker with database-file or OS-level access. Ship audit rows to an external
+immutable store if that threat is in scope.
+
+## 7. Socket.IO
+
+- The handshake authenticates using only the HttpOnly access cookie; client-supplied
+  `auth` payloads, tokens, user IDs and roles are ignored.
+- The server reloads the user, status, token version and session row before accepting
+  a connection; suspended accounts and revoked sessions are refused.
+- Student identity (name, roll, system number, user ID) is taken from the
+  authenticated socket, never from violation payloads.
+- Students may join only their own session (`WHERE id = ? AND studentId = ?`) and may
+  not emit staff events; staff-only events return `auth:error` with `FORBIDDEN`.
+- Students receive sanitized questions over the socket, without `correctOption` or
+  `explanation`.
+- Phase 2 will add LAN/network binding and exam assignment; the handshake/role checks
+  are structured so a network-identity check can be added without changing clients.
+
+## 8. Deployment requirements
+
+- Serve the frontend and API over **HTTPS** in any real deployment. Set
+  `COOKIE_SECURE=true`, a strong 32+ character `JWT_SECRET`, and an explicit
+  `ALLOWED_ORIGINS` list.
+- Keep `NODE_ENV=production`; this enables Secure cookies, the Origin allowlist and
+  fail-closed secret validation.
+- Terminate TLS at a reverse proxy and forward `X-Forwarded-Proto`; Express trusts one
+  proxy hop in production.
+- Restrict access to the SQLite file and `backend/uploads/` to the service account.
+- Source PDFs under `/uploads` are staff-only (teacher/admin). Student and anonymous
+  requests receive 401/403.
+
+### Development exceptions
+
+`NODE_ENV=development` (the default) allows HTTP cookies (`Secure` off) and accepts
+any CORS origin so Vite/LAN pilot hosts work without pre-registration. This is
+intentional for local development and **must not** be used in production. The server
+prints a warning when cookies are not Secure.
+
+## 9. Automated tests
+
+```bash
+cd backend
+npm test          # 49 tests in 7 suites; each test file gets its own temp SQLite DB
+npm run typecheck
+npm run build
+cd ../frontend
+npm run typecheck
+npm run build
+```
+
+Coverage includes valid/invalid/suspended logins, expired and tampered JWT handling,
+logout and refresh rotation, throttling, password policy, session invalidation on
+password change, production config fail-closed, approval/rejection/suspension, CSV
+validation and privilege rejection, activation/reset token lifecycle, role and
+ownership authorization, client-role injection, unauthenticated API access,
+socket authentication, spoofed violation identity, cross-session join attempts, staff-
+event rejection, answer-key non-disclosure, audit success/failure coverage, nested
+secret redaction, append-only enforcement, unauthorized-Origin rejection for
+POST/DELETE/PATCH, allowed-Origin acceptance, safe-method exemption, SameSite/HttpOnly
+cookie attributes, production Secure-cookie configuration, and credential-free API
+responses (no `passwordHash` or `tokenVersion`).
+
+## 10. Known limitations / Phase 2 decisions
+
+- **Argon2id** is preferred in the specification. The project already ships
+  `bcryptjs`; Argon2id would add a native dependency/build risk. bcrypt cost 12 is used
+  behind a single password service, so the algorithm can be swapped with rehash-on-
+  login later.
+- **Throttling is in-memory** and per process. It resets on restart and does not span
+  replicas. A shared store (Redis) is a Phase 2/deployment decision.
+- **No e-mail delivery.** Password reset requests are audited, not e-mailed;
+  administrators issue reset tokens out of band.
+- **Exam candidate eligibility is explicit.** An exam has an `assignedTeacherId`
+  (migration `007`). A student may start an exam only when the exam is assigned to a
+  teacher **and** an `exam_candidate_eligibilities` row grants that student access;
+  otherwise `POST /api/exams/:id/start` returns `403 EXAM_UNASSIGNED`. There is no
+  implicit eligibility when `assignedTeacherId` is `NULL`.
+- **Teacher-to-exam assignment exists** for eligibility purposes, but there is still no
+  fine-grained ownership model for controlling an exam beyond `createdBy`.
+- **System numbers are stored account attributes**, not verified network identity. Phase 2 LAN restriction will bind them to the lab network.
+- **Staff sockets are checked at connect time**; a session revoked mid-connection is
+  enforced on the next HTTP request or socket handshake. Suspending an account
+  disconnects that account's active sockets.
+- **Audit rows are append-only at the application/SQLite-trigger level**, not
+  cryptographically tamper-evident.
+- **No MFA and no database encryption at rest.** CSRF protection is SameSite=Lax plus
+  the production Origin allowlist (no synchronizer token); this is sufficient for the
+  cookie design but is not defense against an attacker who controls a subdomain of an
+  allowed origin.
+- **Browser proctoring is deterrent-level**; OS-level screenshots and network-level
+  cheating are outside Phase 1.
+
+## 11. Manual verification checklist
+
+1. Start the backend with a fresh `.env` (copy `backend/.env.example`), run
+   `npm run create-admin`, then start the frontend.
+2. Register a student at `/register`; confirm login is refused with "pending approval".
+3. Sign in as admin, approve the candidate, then confirm student login succeeds.
+4. Import a CSV with one valid and one duplicate row; confirm one candidate is created,
+   the duplicate is reported and no admin/teacher is created.
+5. Activate an imported candidate, confirm login remains "pending" until approval.
+6. As a student, call `/api/admin/candidates` and `/api/students/<other-id>` in the
+   browser console; both must return 403.
+7. Suspend the student as admin; confirm their open app is logged out/socket
+   disconnected and login is refused.
+8. Open two browsers with the same account, change the password in one; the other
+   must be signed out on its next request.
+9. Start an exam and confirm students still receive adaptive questions and teachers
+   still receive violations, progress and completion events.
+10. Confirm `/api/admin/audit-logs` shows login, approval and suspension events with no
+    passwords or tokens.
+
+## 12. Explicitly out of scope for Phase 1
+
+LAN/network restriction, per-exam assignment/eligibility, OS/browser lockdown,
+screenshot prevention, external audit shipping, multi-factor authentication and
+e-mail delivery. No Phase 2 implementation has been started; owner approval is
+required before it begins.

@@ -1,0 +1,99 @@
+import { v4 as uuid } from 'uuid';
+import db from '../db/database';
+import type { UserRole } from '../lib/types';
+
+export type AuditEventType =
+  | 'LOGIN_SUCCESS'
+  | 'LOGIN_FAILED'
+  | 'LOGOUT'
+  | 'ACCOUNT_CREATED'
+  | 'REGISTRATION_SUBMITTED'
+  | 'REGISTRATION_APPROVED'
+  | 'REGISTRATION_REJECTED'
+  | 'ACCOUNT_ACTIVATED'
+  | 'ACCOUNT_SUSPENDED'
+  | 'ACCOUNT_RESTORED'
+  | 'ACCOUNT_ACTIVATION_TOKEN_ISSUED'
+  | 'PASSWORD_CHANGED'
+  | 'PASSWORD_RESET_REQUESTED'
+  | 'PASSWORD_RESET_TOKEN_ISSUED'
+  | 'PASSWORD_RESET_COMPLETED'
+  | 'ROLE_CHANGED'
+  | 'CANDIDATE_IMPORT_COMPLETED'
+  | 'SESSION_REFRESHED'
+  | 'SESSION_REVOKED'
+  | 'EXAM_CONTROL';
+
+const SENSITIVE_KEY = /pass|secret|token|hash|cookie|authorization|otp|csrf/i;
+const MAX_STRING = 500;
+
+/**
+ * Strip anything that could be a credential before it reaches persistent storage.
+ * Nested objects are kept only one level deep and only for primitive values.
+ */
+export function sanitizeMetadata(input: unknown, depth = 0): Record<string, unknown> {
+  const output: Record<string, unknown> = {};
+  if (!input || typeof input !== 'object' || Array.isArray(input) || depth > 2) return output;
+
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (SENSITIVE_KEY.test(key)) continue;
+    if (value === null || typeof value === 'boolean' || typeof value === 'number') {
+      output[key] = value;
+    } else if (typeof value === 'string') {
+      output[key] = value.slice(0, MAX_STRING);
+    } else if (value && typeof value === 'object' && !Array.isArray(value) && depth < 2) {
+      output[key] = sanitizeMetadata(value, depth + 1);
+    } else if (Array.isArray(value) && depth === 0) {
+      output[key] = value
+        .filter((entry) => ['string', 'number', 'boolean'].includes(typeof entry))
+        .slice(0, 20)
+        .map((entry) => (typeof entry === 'string' ? entry.slice(0, MAX_STRING) : entry));
+    }
+  }
+  return output;
+}
+
+export interface AuditEntry {
+  eventType: AuditEventType;
+  actorId?: string | null;
+  actorRole?: UserRole | 'system' | null;
+  targetUserId?: string | null;
+  ip?: string | null;
+  userAgent?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+/**
+ * Append an audit event. Audit failure must never break the request, but it is
+ * surfaced on stderr so operations can notice a broken audit trail.
+ */
+export function logAudit(entry: AuditEntry): void {
+  try {
+    db.prepare(
+      `INSERT INTO audit_logs (id, eventType, actorId, actorRole, targetUserId, ip, userAgent, metadata)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      uuid(),
+      entry.eventType,
+      entry.actorId ?? null,
+      entry.actorRole ?? null,
+      entry.targetUserId ?? null,
+      entry.ip ? String(entry.ip).slice(0, 64) : null,
+      entry.userAgent ? String(entry.userAgent).slice(0, 300) : null,
+      JSON.stringify(sanitizeMetadata(entry.metadata))
+    );
+  } catch (error) {
+    console.error('Audit log write failed:', error instanceof Error ? error.message : 'unknown error');
+  }
+}
+
+export function requestMeta(req: { ip?: string; headers?: Record<string, unknown> }): {
+  ip: string | null;
+  userAgent: string | null;
+} {
+  const header = req.headers?.['user-agent'];
+  return {
+    ip: req.ip ? String(req.ip).slice(0, 64) : null,
+    userAgent: typeof header === 'string' ? header.slice(0, 300) : null,
+  };
+}
