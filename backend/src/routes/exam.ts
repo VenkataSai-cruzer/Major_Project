@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import db from '../db/database';
 import { authenticate, requireStudent, requireTeacher, AuthRequest } from '../middleware/auth';
 import { requireStudentExamNetwork } from '../middleware/examNetwork';
+import { requireLabWorkstation } from '../middleware/labWorkstation';
 import { requireStudentExamDevice } from '../middleware/deviceAuth';
 import { logAudit, requestMeta } from '../services/audit';
 import {
@@ -129,13 +130,13 @@ router.post('/', authenticate, requireTeacher, (req: AuthRequest, res: Response)
 });
 
 // GET /api/exam/active/current — any authenticated account
-router.get('/active/current', authenticate, requireStudentExamNetwork, requireStudentExamDevice, (_req: AuthRequest, res: Response): void => {
+router.get('/active/current', authenticate, requireLabWorkstation, requireStudentExamNetwork, requireStudentExamDevice, (_req: AuthRequest, res: Response): void => {
   const exam = db.prepare("SELECT * FROM exams WHERE status = 'active' LIMIT 1").get() as any;
   res.json(exam ? withId(exam) : null);
 });
 
 // GET /api/exam/session/:sessionId — owner or staff
-router.get('/session/:sessionId', authenticate, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
+router.get('/session/:sessionId', authenticate, requireLabWorkstation, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
   let session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(req.params.sessionId) as any;
   if (!session) {
     res.status(404).json({ error: 'Session not found.', code: 'NOT_FOUND' });
@@ -166,7 +167,7 @@ router.get('/session/:sessionId', authenticate, requireStudentExamNetwork, requi
 });
 
 // POST /api/exam/session/:sessionId/answer — owning student only
-router.post('/session/:sessionId/answer', authenticate, requireStudent, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
+router.post('/session/:sessionId/answer', authenticate, requireStudent, requireLabWorkstation, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
   const { questionId, selectedOption, timeTaken } = req.body || {};
   const session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(req.params.sessionId) as any;
 
@@ -329,7 +330,7 @@ router.patch('/:id/status', authenticate, requireTeacher, (req: AuthRequest, res
 // Students may only start examinations for which they have been explicitly assigned
 // by an admin or the assigned teacher, and only from authorized laboratory computers.
 // No automatic or implicit eligibility is granted.
-router.post('/:id/session/start', authenticate, requireStudent, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
+router.post('/:id/session/start', authenticate, requireStudent, requireLabWorkstation, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
   const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(req.params.id) as any;
   if (!exam) {
     res.status(404).json({ error: 'Exam not found.', code: 'NOT_FOUND' });
@@ -429,7 +430,7 @@ router.post('/:id/session/start', authenticate, requireStudent, requireStudentEx
 });
 
 // GET /api/exam/:id — authenticated; sanitized and active-only for students
-router.get('/:id', authenticate, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
+router.get('/:id', authenticate, requireLabWorkstation, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
   const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(req.params.id) as any;
   if (!exam) {
     res.status(404).json({ error: 'Exam not found.', code: 'NOT_FOUND' });

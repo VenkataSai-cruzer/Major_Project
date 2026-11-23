@@ -22,6 +22,7 @@ import ExamResults from './pages/teacher/ExamResults';
 import StudentExam from './pages/student/StudentExam';
 import StudentWaiting from './pages/student/StudentWaiting';
 import ExamComplete from './pages/student/ExamComplete';
+import LabWorkstationGate from './components/student/LabWorkstationGate';
 import LoadingSpinner from './components/ui/LoadingSpinner';
 
 const homeFor = (role?: UserRole) => (role === 'admin' ? '/admin' : role === 'teacher' ? '/teacher' : '/student');
@@ -101,8 +102,14 @@ export default function App() {
       <Route path="/projector" element={<ProtectedRoute roles={['teacher']}><ProjectorMode /></ProtectedRoute>} />
 
       {/* Student portal */}
-      <Route path="/student" element={<ProtectedRoute roles={['student']}><StudentWaiting /></ProtectedRoute>} />
-      <Route path="/student/exam/:sessionId" element={<ProtectedRoute roles={['student']}><StudentExam /></ProtectedRoute>} />
+      <Route
+        path="/student"
+        element={<ProtectedRoute roles={['student']}><LabWorkstationGate><StudentWaiting /></LabWorkstationGate></ProtectedRoute>}
+      />
+      <Route
+        path="/student/exam/:sessionId"
+        element={<ProtectedRoute roles={['student']}><LabWorkstationGate><StudentExam /></LabWorkstationGate></ProtectedRoute>}
+      />
       <Route path="/student/complete/:sessionId" element={<ProtectedRoute roles={['student']}><ExamComplete /></ProtectedRoute>} />
 
       {/* Shared account settings (authenticated) */}

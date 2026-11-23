@@ -3,6 +3,7 @@ import { v4 as uuid } from 'uuid';
 import db from '../db/database';
 import { authenticate, requireTeacher, AuthRequest } from '../middleware/auth';
 import { requireStudentExamNetwork } from '../middleware/examNetwork';
+import { requireLabWorkstation } from '../middleware/labWorkstation';
 import { requireStudentExamDevice } from '../middleware/deviceAuth';
 import { getNextQuestion } from '../services/adaptiveEngine';
 
@@ -28,7 +29,7 @@ function forStudent(question: any): any {
 }
 
 // GET /api/questions/next/:sessionId — owning student or supervising staff
-router.get('/next/:sessionId', authenticate, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
+router.get('/next/:sessionId', authenticate, requireLabWorkstation, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
   const session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(req.params.sessionId) as any;
   if (!session) {
     res.status(404).json({ error: 'Session not found.', code: 'NOT_FOUND' });

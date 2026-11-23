@@ -248,12 +248,13 @@ This is the part worth being blunt about. Control today is in four layers, and o
 
 ### 7.3 Running an actual lab examination — the operating recipe
 
-1. One server on the lab LAN; set `LAB_SUBNET_CIDRS` to the lab subnet (this is the boundary — get it right first).
+1. One machine on the lab LAN is the host: with a built frontend (`npm run build` in `frontend`) the backend serves the whole application from the same origin, so no separate web server and no internet access are needed. Set `LAB_SUBNET_CIDRS` to the lab subnet (this is the boundary — get it right first).
 2. Leave the device inventory empty for the first exam; enforcement is all-or-nothing per lab, and there is no agent to deploy yet.
-3. Create the exam, set the schedule, deadline and instructions, attach questions, assign candidates (batches if the room must be reused).
-4. Seat students, have them log in on lab machines, keep the teacher dashboard or projector mode open.
-5. Watch violations live; negative marking applies only if it was configured before the exam.
-6. Publish results and export the report.
+3. Student surfaces are desktop-only. Phones and tablets are refused by the server (`EXAM_WORKSTATION_REQUIRED`) and by the client gate, on both the REST and socket channels; staff dashboards stay reachable from any device.
+4. Create the exam, set the schedule, deadline and instructions, attach questions, assign candidates (batches if the room must be reused).
+5. Seat students, have them log in on lab machines, keep the teacher dashboard or projector mode open.
+6. Watch violations live; negative marking applies only if it was configured before the exam.
+7. Publish results and export the report.
 
 Run the 17 scenarios in `docs/PHASE-2I-LAB-PILOT-READINESS.md` on one bench before trusting it with a graded cohort.
 

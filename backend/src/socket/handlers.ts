@@ -8,6 +8,7 @@ import { logAudit } from '../services/audit';
 import { expireSessionIfNeeded } from '../services/examTiming';
 import { applyScoreDelta, pointsForAnswer } from '../services/scoring';
 import { isExamNetworkAllowed } from '../middleware/examNetwork';
+import { isLabWorkstationHeaders } from '../middleware/labWorkstation';
 import { normalizeIp } from '../utils/cidr';
 import {
   DEVICE_CREDENTIAL_HEADER,
@@ -72,6 +73,23 @@ function guardStudentNetwork(socket: Socket, event: string): boolean {
     });
 
     socket.emit('auth:error', { code: 'EXAM_UNAUTHORIZED_NETWORK' });
+    return false;
+  }
+
+  // Workstation gate: a phone or tablet cannot sit an examination even when it
+  // reaches the laboratory network. Mirrors the REST gate.
+  if (!isLabWorkstationHeaders(socket.handshake.headers as Record<string, string | string[] | undefined>)) {
+    logAudit({
+      eventType: 'EXAM_WORKSTATION_DENIED',
+      actorId: user.id,
+      actorRole: 'student',
+      targetUserId: null,
+      ip: ip || null,
+      userAgent: handshakeUserAgent(socket),
+      metadata: { channel: 'socket', event, reason: 'MOBILE_OR_TABLET' },
+    });
+
+    socket.emit('auth:error', { code: 'EXAM_WORKSTATION_REQUIRED' });
     return false;
   }
 

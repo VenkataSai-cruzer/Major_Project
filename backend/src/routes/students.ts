@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import db from '../db/database';
 import { authenticate, requireAdmin, requireTeacher, AuthRequest } from '../middleware/auth';
 import { requireStudentExamNetwork } from '../middleware/examNetwork';
+import { requireLabWorkstation } from '../middleware/labWorkstation';
 import { requireStudentExamDevice } from '../middleware/deviceAuth';
 import { logAudit, requestMeta } from '../services/audit';
 import { applyAccountStatus, createUserRecord, findUserById, isEmailTaken, isRollNoTaken } from '../services/accounts';
@@ -130,7 +131,7 @@ router.post('/', authenticate, requireAdmin, async (req: AuthRequest, res: Respo
 });
 
 // GET /api/students/:id/sessions — owner or supervising staff only
-router.get('/:id/sessions', authenticate, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
+router.get('/:id/sessions', authenticate, requireLabWorkstation, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
   const user = req.user!;
   if (user.role === 'student' && user.id !== req.params.id) {
     res.status(403).json({ error: 'You can only view your own examination sessions.', code: 'FORBIDDEN' });

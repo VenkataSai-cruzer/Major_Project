@@ -1,5 +1,6 @@
 import express, { NextFunction, Request, Response } from 'express';
 import http from 'http';
+import fs from 'fs';
 import path from 'path';
 import { Server as SocketIOServer } from 'socket.io';
 import cors from 'cors';
@@ -111,6 +112,28 @@ export function createApp(): express.Express {
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
   });
+
+  // Single-machine laboratory hosting: when the frontend has been built, this
+  // process serves it from the same origin as the API. One laboratory computer
+  // then runs the whole examination with no separate web server and no internet
+  // access. When the build is absent (development uses the Vite server) nothing
+  // is mounted here and behaviour is unchanged.
+  const clientDist = path.join(__dirname, '../../frontend/dist');
+  if (fs.existsSync(path.join(clientDist, 'index.html'))) {
+    app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
+    app.get('*', (req: Request, res: Response, next: NextFunction) => {
+      // API, uploads and socket traffic are never answered with the SPA shell.
+      if (
+        req.path.startsWith('/api') ||
+        req.path.startsWith('/uploads') ||
+        req.path.startsWith('/socket.io')
+      ) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(clientDist, 'index.html'));
+    });
+  }
 
   // Never leak stack traces or internal details to clients.
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
