@@ -139,15 +139,21 @@ describe('Student LAN enforcement (REST)', () => {
     assert.equal(allowed.body.studentId, student.id);
   });
 
-  it('does not restrict teacher supervision or administrator operations', async () => {
+  it('confines teacher supervision to the laboratory network', async () => {
     const teacher = await seedUser({ role: 'teacher' });
     const examId = seedExam(teacher.id, 'active');
     const teacherLogin = await loginAgent(app, teacher.rollNo, teacher.password);
 
-    assert.equal((await via(teacherLogin.agent.get(`/api/exam/${examId}`), OUTSIDE)).status, 200);
-    assert.equal((await via(teacherLogin.agent.get(`/api/exam/${examId}/sessions`), OUTSIDE)).status, 200);
-    assert.equal((await via(teacherLogin.agent.get('/api/students'), OUTSIDE)).status, 200);
+    const outside = await via(teacherLogin.agent.get(`/api/exam/${examId}`), OUTSIDE);
+    assert.equal(outside.status, 403);
+    assert.equal(outside.body.code, 'EXAM_UNAUTHORIZED_NETWORK');
 
+    assert.equal((await via(teacherLogin.agent.get(`/api/exam/${examId}`), INSIDE)).status, 200);
+    assert.equal((await via(teacherLogin.agent.get(`/api/exam/${examId}/sessions`), INSIDE)).status, 200);
+    assert.equal((await via(teacherLogin.agent.get('/api/students'), INSIDE)).status, 200);
+  });
+
+  it('does not restrict administrator operations by network', async () => {
     const admin = await seedUser({ role: 'admin' });
     const adminLogin = await loginAgent(app, admin.rollNo, admin.password);
     assert.equal((await via(adminLogin.agent.get('/api/admin/candidates'), OUTSIDE)).status, 200);

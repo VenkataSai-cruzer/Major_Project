@@ -101,16 +101,15 @@ describe('Socket.IO student LAN enforcement', () => {
     socket.disconnect();
   });
 
-  it('does not restrict teacher supervision sockets', async () => {
+  it('allows teacher supervision from the laboratory server', async () => {
     const teacher = await seedUser({ role: 'teacher' });
     const login = await loginAgent(app, teacher.rollNo, teacher.password);
 
+    // Loopback stands in for the laboratory server itself.
     const socket = connect(cookieHeader(login.res));
-    await withProduction(async () => {
-      const connected = waitFor(socket, 'connect');
-      socket.connect();
-      await connected;
-    });
+    const connected = waitFor(socket, 'connect');
+    socket.connect();
+    await connected;
 
     assert.equal(socket.connected, true);
 
@@ -118,6 +117,30 @@ describe('Socket.IO student LAN enforcement', () => {
     socket.emit(SOCKET_EVENTS.TEACHER_JOIN);
     const payload = await list;
     assert.ok(Array.isArray(payload));
+
+    socket.disconnect();
+  });
+
+  it('denies a teacher handshake from outside the laboratory network', async () => {
+    const teacher = await seedUser({ role: 'teacher' });
+    const login = await loginAgent(app, teacher.rollNo, teacher.password);
+
+    const socket = connect(cookieHeader(login.res));
+    const error = await withProduction(async () => {
+      const errorPromise = waitFor<Error>(socket, 'connect_error');
+      socket.connect();
+      return errorPromise;
+    });
+
+    assert.equal(error.message, 'NETWORK_UNAUTHORIZED');
+    assert.equal(socket.connected, false);
+
+    const audit = db
+      .prepare("SELECT actorRole, metadata FROM audit_logs WHERE eventType = 'EXAM_NETWORK_DENIED' AND actorId = ?")
+      .get(teacher.id) as { actorRole: string; metadata: string } | undefined;
+    assert.ok(audit);
+    assert.equal(audit!.actorRole, 'teacher');
+    assert.equal(JSON.parse(audit!.metadata).channel, 'socket');
 
     socket.disconnect();
   });

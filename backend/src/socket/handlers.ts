@@ -186,15 +186,17 @@ export function setupSocketHandlers(io: Server): void {
       systemNo: Number(row.systemNo) || 0,
     };
 
-    // Students may only open an examination socket from an authorized laboratory
-    // network. Teachers and administrators are exempt from the student policy.
-    if (row.role === 'student') {
+    // Students and teaching staff may only open a socket from an authorized
+    // laboratory network: the exam paper and the supervision console both belong
+    // to the lab. Administrators are exempt so infrastructure can be managed
+    // remotely.
+    if (row.role === 'student' || row.role === 'teacher') {
       const ip = normalizeIp(socket.handshake.address || '');
       if (!isExamNetworkAllowed(ip)) {
         logAudit({
           eventType: 'EXAM_NETWORK_DENIED',
           actorId: row.id,
-          actorRole: 'student',
+          actorRole: row.role,
           targetUserId: null,
           ip: ip || null,
           userAgent: handshakeUserAgent(socket),

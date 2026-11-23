@@ -1,6 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import db from '../db/database';
+import { config } from '../config/env';
 import { verifyAccessToken } from '../services/tokens';
+import { isExamNetworkAllowed } from './examNetwork';
+import { extractClientIp } from '../utils/network';
+import { logAudit, requestMeta } from '../services/audit';
 import type { AccountStatus, SafeUser, UserRole } from '../lib/types';
 import type { UserRow } from '../lib/types';
 
@@ -79,6 +83,30 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
   if (!session || session.revokedAt || Number(session.expiresAt) <= Date.now()) {
     res.status(401).json({ error: 'Your session has been revoked. Sign in again.', code: 'SESSION_INVALIDATED' });
     return;
+  }
+
+  // Teaching staff operate the examination console from the laboratory network
+  // only (a lab workstation or the lab server itself). Administrators are exempt
+  // so infrastructure can be managed remotely; students are gated per-route and
+  // per-socket on top of this.
+  if (user.role === 'teacher') {
+    const clientIp = extractClientIp(req, config.trustedProxies || []);
+    if (!isExamNetworkAllowed(clientIp)) {
+      logAudit({
+        eventType: 'EXAM_NETWORK_DENIED',
+        actorId: user.id,
+        actorRole: 'teacher',
+        targetUserId: null,
+        ...requestMeta(req),
+        metadata: { channel: 'rest', scope: 'staff', method: req.method, path: req.path },
+      });
+      res.status(403).json({
+        error: 'Staff access is only permitted from the laboratory network.',
+        code: 'EXAM_UNAUTHORIZED_NETWORK',
+        detail: 'Connect from a laboratory computer or the laboratory server.',
+      });
+      return;
+    }
   }
 
   req.user = {
