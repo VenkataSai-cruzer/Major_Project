@@ -91,7 +91,7 @@ export default function ProjectorMode() {
         <div className="flex items-center gap-4">
           <ShieldCheck className="w-10 h-10 text-indigo-400" />
           <div>
-            <h1 className="text-4xl font-bold tracking-tight text-white">SecureAssess</h1>
+            <h1 className="text-4xl font-bold tracking-tight text-white">PROCTIFY</h1>
             <p className="text-white/40 text-lg">Live Examination Monitor</p>
           </div>
         </div>
@@ -203,7 +203,7 @@ export default function ProjectorMode() {
 
       {/* Footer */}
       <div className="mt-8 pt-6 border-t border-white/5 flex items-center justify-between text-white/20 text-sm">
-        <p>SecureAssess — Anti-Cheat Adaptive Examination Platform</p>
+        <p>PROCTIFY — Laboratory Examination Platform</p>
         <p>All actions are monitored and logged</p>
       </div>
     </div>

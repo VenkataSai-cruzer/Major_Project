@@ -299,11 +299,13 @@ export default function StudentExam() {
       </AnimatePresence>
 
       {/* Header */}
-      <header className="border-b border-white/10 px-6 py-3 flex items-center justify-between backdrop-blur-sm bg-navy-950/40">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.07] bg-navy-950/70 px-6 py-3 backdrop-blur-xl">
         <div className="flex items-center gap-3">
-          <ShieldCheck size={20} className="text-indigo-400" />
-          <span className="font-bold text-white">SecureAssess</span>
-          <span className="text-white/30 text-sm">·</span>
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-400/25 bg-indigo-500/15">
+            <ShieldCheck size={16} className="text-indigo-300" />
+          </span>
+          <span className="text-sm font-semibold tracking-tight text-white">PROCTIFY</span>
+          <span className="text-white/20">·</span>
           <DifficultyBadge level={currentLevel} />
         </div>
         <div className="flex items-center gap-4">
@@ -353,20 +355,27 @@ export default function StudentExam() {
             <p className="text-white/30 text-sm mb-2 text-center">{question.topic}</p>
 
             {/* Question */}
-            <div className="card mb-6 text-center">
-              <p className="text-xl font-medium text-white leading-relaxed">{question.text}</p>
-              <p className="text-white/30 text-xs mt-3">{question.points} points</p>
+                        <div className="card mb-6 text-center">
+              <p className="text-xl font-medium leading-relaxed text-white">{question.text}</p>
+              <p className="mt-4 text-[11px] uppercase tracking-[0.14em] text-slate-500">
+                {question.points} points
+              </p>
             </div>
 
             {/* Options */}
             <div className="grid grid-cols-1 gap-3 mb-6">
               {question.options.map((opt, i) => {
-                let optStyle = 'border-white/10 bg-white/5 hover:border-indigo-500/50 hover:bg-indigo-500/10';
-                if (selected === i && !answered) optStyle = 'border-indigo-500 bg-indigo-500/20 shadow-lg shadow-indigo-500/20';
+                let optStyle =
+                  'border-white/[0.10] bg-white/[0.035] hover:border-indigo-400/45 hover:bg-indigo-500/[0.08]';
+                if (selected === i && !answered)
+                  optStyle =
+                    'border-indigo-400/70 bg-indigo-500/15 shadow-[0_0_0_1px_rgba(129,140,248,0.35),0_12px_30px_-18px_rgba(99,102,241,0.9)]';
                 if (answered) {
-                  if (i === result?.correctOption) optStyle = 'border-emerald-500/70 bg-emerald-500/15 text-emerald-300';
-                  else if (i === selected && i !== result?.correctOption) optStyle = 'border-red-500/60 bg-red-500/15 text-red-300';
-                  else optStyle = 'border-white/5 opacity-50';
+                  if (i === result?.correctOption)
+                    optStyle = 'border-emerald-400/60 bg-emerald-500/12 text-emerald-100';
+                  else if (i === selected && i !== result?.correctOption)
+                    optStyle = 'border-red-400/60 bg-red-500/12 text-red-100';
+                  else optStyle = 'border-white/[0.04] opacity-45';
                 }
 
                 return (
@@ -375,7 +384,7 @@ export default function StudentExam() {
                     whileHover={!answered ? { scale: 1.01 } : {}}
                     whileTap={!answered ? { scale: 0.99 } : {}}
                     onClick={() => !answered && setSelected(i)}
-                    className={`w-full text-left p-4 rounded-xl border transition-all duration-200 flex items-center gap-4 ${optStyle}`}
+                    className={`flex w-full items-center gap-4 rounded-xl border p-4 text-left transition-all duration-200 ease-smooth ${optStyle}`}
                     disabled={answered}
                   >
                     <span className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center text-sm font-bold flex-shrink-0">

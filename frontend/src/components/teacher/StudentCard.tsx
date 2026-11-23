@@ -52,7 +52,7 @@ export default function StudentCard({ student, onForceSubmit }: Props) {
       {/* Status dot */}
       <div className={clsx(
         'absolute top-3 right-3 w-2.5 h-2.5 rounded-full',
-        student.connected ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50' : 'bg-gray-600'
+        student.connected ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50' : 'bg-slate-600'
       )} />
 
       {/* Header */}

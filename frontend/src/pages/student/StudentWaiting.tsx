@@ -103,7 +103,7 @@ export default function StudentWaiting() {
           <ShieldCheck className="w-8 h-8 text-indigo-400" />
         </div>
 
-        <h1 className="text-2xl font-bold mb-2">SecureAssess</h1>
+        <h1 className="text-2xl font-bold mb-2">PROCTIFY</h1>
         <p className="text-white/50 text-sm mb-8">Exam Portal</p>
 
         {/* Student Info */}

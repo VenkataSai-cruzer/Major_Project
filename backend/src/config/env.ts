@@ -34,6 +34,9 @@ export interface AppConfig {
 const MIN_SECRET_LENGTH = 32;
 
 function intFrom(value: string | undefined, fallback: number, min: number, max: number): number {
+  // An absent or blank variable means "use the default". Treating '' as 0 would
+  // silently clamp to `min` (empty PORT became port 1, so the API never listened).
+  if (value === undefined || value.trim() === '') return fallback;
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return fallback;
   return Math.min(max, Math.max(min, Math.floor(parsed)));
@@ -163,10 +166,15 @@ export function loadConfig(env: EnvMap = process.env): AppConfig {
 
   const cookieSecure = isProduction ? true : env.COOKIE_SECURE === 'true';
 
+  // PORT=0 asks the OS for a random port, which would leave the frontend proxy
+  // and lab clients pointing at a dead address. Treat it as "unset".
+  const rawPort = (env.PORT ?? '').trim();
+  const configuredPort = rawPort === '' || Number(rawPort) === 0 ? undefined : rawPort;
+
   return {
     nodeEnv,
     isProduction,
-    port: intFrom(env.PORT, 4000, 1, 65535),
+    port: intFrom(configuredPort, 4000, 1, 65535),
     jwtSecret,
     jwtIssuer: env.JWT_ISSUER || 'proctify',
     jwtAudience: env.JWT_AUDIENCE || 'proctify-web',

@@ -4,18 +4,20 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Deep blue-slate neutrals for surfaces. Accents come from Tailwind's
+        // indigo/violet/emerald ramps so status colours stay semantic.
         navy: {
-          50: '#eef2ff',
-          100: '#e0e7ff',
-          200: '#c7d2fe',
-          300: '#a5b4fc',
-          400: '#818cf8',
-          500: '#6366f1',
-          600: '#4f46e5',
-          700: '#4338ca',
-          800: '#1e1b4b',
-          900: '#0f0c29',
-          950: '#080618',
+          50: '#f5f7ff',
+          100: '#e8ecfb',
+          200: '#cfd8f7',
+          300: '#a9b7ef',
+          400: '#7f8ee4',
+          500: '#5b6ad6',
+          600: '#4552bd',
+          700: '#333e93',
+          800: '#1b2242',
+          900: '#11162b',
+          950: '#080b16',
         },
         accent: {
           50: '#fdf4ff',
@@ -31,16 +33,38 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        // No remote font requests: this product runs on an isolated lab LAN.
+        sans: [
+          'Inter',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          'Segoe UI Variable Text',
+          'Segoe UI',
+          'system-ui',
+          'sans-serif',
+        ],
+        mono: ['JetBrains Mono', 'SFMono-Regular', 'Consolas', 'monospace'],
         serif: ['Georgia', 'serif'],
-        mono: ['JetBrains Mono', 'monospace'],
+      },
+      boxShadow: {
+        card: '0 1px 0 0 rgba(255,255,255,0.04) inset, 0 20px 40px -24px rgba(2,6,23,0.9)',
+        'card-hover': '0 1px 0 0 rgba(255,255,255,0.06) inset, 0 28px 60px -28px rgba(2,6,23,0.95)',
+        glow: '0 0 0 1px rgba(129,140,248,0.35), 0 16px 40px -18px rgba(99,102,241,0.55)',
+        focus: '0 0 0 4px rgba(99,102,241,0.18)',
+      },
+      transitionTimingFunction: {
+        smooth: 'cubic-bezier(0.22, 1, 0.36, 1)',
       },
       animation: {
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
         'bounce-subtle': 'bounce 2s infinite',
-        'glow': 'glow 2s ease-in-out infinite',
-        'slide-up': 'slideUp 0.3s ease-out',
-        'slide-in': 'slideIn 0.4s ease-out',
+        glow: 'glow 2s ease-in-out infinite',
+        'slide-up': 'slideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
+        'slide-in': 'slideIn 0.4s cubic-bezier(0.22, 1, 0.36, 1)',
+        'fade-in': 'fadeIn 0.25s ease-out',
+        'fade-up': 'fadeUp 0.4s cubic-bezier(0.22, 1, 0.36, 1)',
+        'scale-in': 'scaleIn 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
+        shimmer: 'shimmer 1.6s linear infinite',
       },
       keyframes: {
         glow: {
@@ -54,6 +78,22 @@ export default {
         slideIn: {
           '0%': { transform: 'translateX(-20px)', opacity: '0' },
           '100%': { transform: 'translateX(0)', opacity: '1' },
+        },
+        fadeIn: {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
+        fadeUp: {
+          '0%': { opacity: '0', transform: 'translateY(8px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        scaleIn: {
+          '0%': { opacity: '0', transform: 'scale(0.97)' },
+          '100%': { opacity: '1', transform: 'scale(1)' },
+        },
+        shimmer: {
+          '0%': { backgroundPosition: '-200% 0' },
+          '100%': { backgroundPosition: '200% 0' },
         },
       },
       backdropBlur: {
