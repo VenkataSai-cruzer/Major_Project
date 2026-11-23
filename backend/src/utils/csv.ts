@@ -1,3 +1,17 @@
+export type CsvValue = string | number | boolean | null | undefined;
+
+/** RFC-4180 CSV output with a UTF-8 BOM so spreadsheet tools read it correctly. */
+export function toCsv(headers: string[], rows: CsvValue[][]): string {
+  const escape = (value: CsvValue): string => {
+    const text = value === null || value === undefined ? '' : String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+
+  const lines = [headers.map(escape).join(',')];
+  for (const row of rows) lines.push(row.map(escape).join(','));
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
+
 export interface CsvRow {
   line: number;
   values: string[];

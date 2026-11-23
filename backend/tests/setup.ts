@@ -14,6 +14,17 @@ process.env.JWT_AUDIENCE = 'proctify-test-web';
 process.env.BCRYPT_ROUNDS = '4';
 process.env.COOKIE_SECURE = 'false';
 process.env.ALLOWED_ORIGINS = 'http://localhost:5173';
+// TEST-ONLY laboratory boundary. Never a production value; production servers
+// must supply their own LAB_SUBNET_CIDRS or refuse to start.
+process.env.LAB_SUBNET_CIDRS = '10.20.0.0/16';
+// TEST-ONLY: lets supertest act as a trusted local proxy so tests can present
+// X-Forwarded-For addresses inside and outside the laboratory boundary.
+process.env.TRUSTED_PROXIES = '127.0.0.1,::1';
+// TEST-ONLY: deterministic equipment/CCTV monitoring results. Production refuses mock.
+process.env.EQUIPMENT_MONITOR_ADAPTER = 'mock';
+process.env.EQUIPMENT_PROBE_TIMEOUT_MS = '250';
+process.env.CCTV_MONITOR_ADAPTER = 'mock';
+process.env.CCTV_PROBE_TIMEOUT_MS = '250';
 
 process.on('exit', () => {
   // Close the SQLite handle before deleting the file so Windows can release it.

@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
   ShieldCheck, Monitor, Users, AlertTriangle, Play, Pause, Square,
-  LogOut, Plus, Projector, Upload, ChevronRight, Wifi, WifiOff, Settings
+  LogOut, Plus, Projector, Upload, ChevronRight, Wifi, WifiOff, Settings, BarChart3
 } from 'lucide-react';
 import { getSocket } from '../../lib/socket';
 import api from '../../lib/api';
@@ -274,12 +274,30 @@ export default function TeacherDashboard() {
               />
 
               {activeExam && (
-                <button
-                  onClick={() => navigate(`/teacher/exam/${(activeExam as any)._id || (activeExam as any).id}`)}
-                  className="btn-secondary text-sm py-2.5 flex items-center gap-1"
-                >
-                  View <ChevronRight size={14} />
-                </button>
+                <>
+                  <button
+                    onClick={() =>
+                      navigate(`/staff/exam/${(activeExam as any)._id || (activeExam as any).id}/candidates`)
+                    }
+                    className="btn-secondary text-sm py-2.5 flex items-center gap-1.5"
+                  >
+                    <Users size={14} /> Candidates
+                  </button>
+                  <button
+                    onClick={() =>
+                      navigate(`/staff/exam/${(activeExam as any)._id || (activeExam as any).id}/results`)
+                    }
+                    className="btn-secondary text-sm py-2.5 flex items-center gap-1.5"
+                  >
+                    <BarChart3 size={14} /> Results
+                  </button>
+                  <button
+                    onClick={() => navigate(`/teacher/exam/${(activeExam as any)._id || (activeExam as any).id}`)}
+                    className="btn-secondary text-sm py-2.5 flex items-center gap-1"
+                  >
+                    View <ChevronRight size={14} />
+                  </button>
+                </>
               )}
             </div>
           </div>

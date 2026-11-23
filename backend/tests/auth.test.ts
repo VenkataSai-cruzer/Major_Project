@@ -223,18 +223,28 @@ describe('Authentication', () => {
   });
 
   it('refuses unsafe production startup when secrets or allowed origins are missing', () => {
+    // In production, JWT_SECRET is required
     assert.throws(() => loadConfig({ NODE_ENV: 'production' }), /JWT_SECRET/);
+    // In production, ALLOWED_ORIGINS is required when JWT_SECRET is provided
     assert.throws(
       () => loadConfig({ NODE_ENV: 'production', JWT_SECRET: 'a'.repeat(40) }),
       /ALLOWED_ORIGINS/
     );
-
+    // In production, LAB_SUBNET_CIDRS is required when JWT_SECRET and ALLOWED_ORIGINS are provided
     const safe = loadConfig({
       NODE_ENV: 'production',
       JWT_SECRET: 'a'.repeat(40),
       ALLOWED_ORIGINS: 'https://proctify.example.edu',
+      LAB_SUBNET_CIDRS: '10.0.0.0/16',
     });
     assert.equal(safe.isProduction, true);
     assert.equal(safe.cookieSecure, true);
+  });
+
+  it('refuses unsafe production startup when LAB_SUBNET_CIDRS is missing in production', () => {
+    assert.throws(
+      () => loadConfig({ NODE_ENV: 'production', JWT_SECRET: 'a'.repeat(40), ALLOWED_ORIGINS: 'https://proctify.example.edu' }),
+      /LAB_SUBNET_CIDRS/
+    );
   });
 });

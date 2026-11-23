@@ -73,11 +73,14 @@ export function useAuth() {
     };
   }, []);
 
-  const signIn = useCallback(async (identifier: string, password: string, systemNo?: number) => {
-    const res = await api.post('/auth/login', { identifier, password, systemNo });
-    publish(res.data.user as AuthUser);
-    return res.data.user as AuthUser;
-  }, []);
+  const signIn = useCallback(
+    async (identifier: string, password: string, systemNo?: number, portal?: 'admin' | 'staff' | 'student') => {
+      const res = await api.post('/auth/login', { identifier, password, systemNo, portal });
+      publish(res.data.user as AuthUser);
+      return res.data.user as AuthUser;
+    },
+    []
+  );
 
   const logout = useCallback(async () => {
     try {

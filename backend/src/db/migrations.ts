@@ -266,6 +266,220 @@ const examCandidateEligibilityDown = (db: Database.Database): void => {
   try { db.exec('ALTER TABLE exams DROP COLUMN assignedTeacherId'); } catch {}
 };
 
+/**
+ * Phase 2B: administrator-managed network profiles. Additive only — the
+ * examination tables are untouched. Profiles may narrow the environment
+ * boundary (LAB_SUBNET_CIDRS) but never expand it (enforced in the service).
+ */
+const networkProfiles = (db: Database.Database): void => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS network_profiles (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      cidrs TEXT NOT NULL,
+      isActive INTEGER NOT NULL DEFAULT 0,
+      previousProfileId TEXT,
+      createdBy TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (createdBy) REFERENCES users(id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_network_profiles_name
+      ON network_profiles(lower(name));
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_network_profiles_active
+      ON network_profiles(isActive) WHERE isActive = 1;
+  `);
+};
+
+/**
+ * Phase 2D: laboratory computer inventory. Additive only. Device credentials
+ * are stored as one-way hashes and are never returned by an API.
+ */
+const labDevices = (db: Database.Database): void => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lab_devices (
+      id TEXT PRIMARY KEY,
+      deviceId TEXT NOT NULL,
+      name TEXT NOT NULL,
+      labRoom TEXT NOT NULL DEFAULT '',
+      assignedIp TEXT,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','revoked')),
+      credentialHash TEXT NOT NULL,
+      credentialVersion INTEGER NOT NULL DEFAULT 1,
+      createdBy TEXT,
+      approvedBy TEXT,
+      approvedAt TEXT,
+      revokedAt TEXT,
+      lastSeenAt TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (createdBy) REFERENCES users(id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_lab_devices_device_id
+      ON lab_devices(lower(deviceId));
+  `);
+};
+
+/**
+ * Phase 2E: read-only router/switch inventory and latest observation.
+ * No credentials are stored: the supported probe is unauthenticated TCP
+ * reachability, not an SNMP query.
+ */
+const networkEquipment = (db: Database.Database): void => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS network_equipment (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL CHECK(type IN ('router','switch')),
+      managementHost TEXT NOT NULL,
+      managementPort INTEGER NOT NULL DEFAULT 161,
+      vendor TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      labRoom TEXT NOT NULL DEFAULT '',
+      monitoringEnabled INTEGER NOT NULL DEFAULT 1,
+      observedStatus TEXT NOT NULL DEFAULT 'unknown' CHECK(observedStatus IN ('unknown','reachable','unreachable')),
+      observedAt TEXT,
+      lastSuccessAt TEXT,
+      lastLatencyMs INTEGER,
+      lastErrorCode TEXT,
+      lastProbeSource TEXT,
+      createdBy TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (createdBy) REFERENCES users(id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_network_equipment_host_port
+      ON network_equipment(lower(managementHost), managementPort);
+  `);
+};
+
+/**
+ * Phase 2F: CCTV/NVR inventory and read-only connectivity observation.
+ * No credentials or stream URLs are stored; the supported probe is TCP
+ * management/connectivity reachability only (no live view, snapshots, ONVIF
+ * session or recording).
+ */
+const cctvDevices = (db: Database.Database): void => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS cctv_devices (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL CHECK(type IN ('camera','nvr','dvr')),
+      vendor TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      managementHost TEXT NOT NULL,
+      managementPort INTEGER NOT NULL DEFAULT 554,
+      labRoom TEXT NOT NULL DEFAULT '',
+      cameraLocation TEXT NOT NULL DEFAULT '',
+      protocol TEXT NOT NULL DEFAULT '',
+      capabilities TEXT NOT NULL DEFAULT '',
+      monitoringEnabled INTEGER NOT NULL DEFAULT 1,
+      observedStatus TEXT NOT NULL DEFAULT 'unknown' CHECK(observedStatus IN ('unknown','reachable','unreachable')),
+      observedAt TEXT,
+      lastSuccessAt TEXT,
+      lastLatencyMs INTEGER,
+      lastErrorCode TEXT,
+      lastProbeSource TEXT,
+      createdBy TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (createdBy) REFERENCES users(id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cctv_devices_host_port
+      ON cctv_devices(lower(managementHost), managementPort);
+  `);
+};
+
+/**
+ * Server-authoritative examination deadline. Additive: `deadlineAt` is the only
+ * authority for remaining time and automatic submission. Existing active
+ * sessions are backfilled from startTime + exam duration so no session can run
+ * without a deadline after upgrade.
+ */
+const examServerDeadline = (db: Database.Database): void => {
+  try {
+    db.exec('ALTER TABLE exam_sessions ADD COLUMN deadlineAt TEXT');
+  } catch {
+    // Column already exists.
+  }
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_exam_sessions_deadline
+      ON exam_sessions(status, deadlineAt);
+  `);
+
+  const rows = db
+    .prepare(
+      `SELECT s.id, s.startTime, s.createdAt, e.duration
+         FROM exam_sessions s
+         JOIN exams e ON e.id = s.examId
+        WHERE s.deadlineAt IS NULL AND s.status = 'active'`
+    )
+    .all() as Array<{
+    id: string;
+    startTime: string | null;
+    createdAt: string | null;
+    duration: number;
+  }>;
+
+  const parse = (value: string | null): number | null => {
+    if (!value) return null;
+    const normalized = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`;
+    const ms = Date.parse(normalized);
+    return Number.isFinite(ms) ? ms : null;
+  };
+
+  for (const row of rows) {
+    const duration = Number(row.duration) > 0 ? Number(row.duration) : 3600;
+    const startedAt = parse(row.startTime) ?? parse(row.createdAt) ?? Date.now();
+    const deadlineAt = new Date(startedAt + duration * 1000).toISOString();
+    db.prepare('UPDATE exam_sessions SET deadlineAt = ? WHERE id = ?').run(deadlineAt, row.id);
+  }
+};
+
+/**
+ * Examination schedule, structured instructions and result publication state.
+ * Additive only: existing examinations keep their current behaviour (no window,
+ * empty instructions, results unpublished).
+ */
+const examSchedulingAndInstructions = (db: Database.Database): void => {
+  const addColumn = (sql: string): void => {
+    try {
+      db.exec(sql);
+    } catch {
+      // Column already exists.
+    }
+  };
+
+  addColumn("ALTER TABLE exams ADD COLUMN instructions TEXT NOT NULL DEFAULT ''");
+  addColumn('ALTER TABLE exams ADD COLUMN scheduledStartAt TEXT');
+  addColumn('ALTER TABLE exams ADD COLUMN scheduledEndAt TEXT');
+  addColumn('ALTER TABLE exams ADD COLUMN resultsPublished INTEGER NOT NULL DEFAULT 0');
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_exams_schedule
+      ON exams(scheduledStartAt, scheduledEndAt);
+  `);
+};
+
+/**
+ * Optional negative marking plus report indexes. Additive: existing
+ * examinations keep a 0 factor, which is exactly the previous behaviour.
+ */
+const examNegativeMarking = (db: Database.Database): void => {
+  try {
+    db.exec('ALTER TABLE exams ADD COLUMN negativeMarking REAL NOT NULL DEFAULT 0');
+  } catch {
+    // Column already exists.
+  }
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_exam_sessions_exam_status
+      ON exam_sessions(examId, status);
+  `);
+};
+
 const MIGRATIONS: Migration[] = [
   { id: '001', name: 'baseline_schema', up: baseline },
   { id: '002', name: 'identity_roles_and_account_status', up: usersIdentityRoles },
@@ -274,6 +488,13 @@ const MIGRATIONS: Migration[] = [
   { id: '005', name: 'append_only_audit_logs', up: auditLogs },
   { id: '006', name: 'query_indexes', up: queryIndexes },
   { id: '007', name: 'exam_candidate_eligibility', up: examCandidateEligibility, down: examCandidateEligibilityDown },
+  { id: '008', name: 'network_profiles', up: networkProfiles },
+  { id: '009', name: 'lab_devices', up: labDevices },
+  { id: '010', name: 'network_equipment', up: networkEquipment },
+  { id: '011', name: 'cctv_devices', up: cctvDevices },
+  { id: '012', name: 'exam_server_authoritative_deadline', up: examServerDeadline },
+  { id: '013', name: 'exam_schedule_instructions_results', up: examSchedulingAndInstructions },
+  { id: '014', name: 'exam_negative_marking', up: examNegativeMarking },
 ];
 
 export function runMigrations(db: Database.Database): void {

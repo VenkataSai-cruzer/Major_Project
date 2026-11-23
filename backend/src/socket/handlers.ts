@@ -1,9 +1,21 @@
 import { Server } from 'socket.io';
+import type { Socket } from 'socket.io';
 import db from '../db/database';
 import { ACCESS_COOKIE, readCookie, verifyAccessToken } from '../services/tokens';
 import { SOCKET_EVENTS, VIOLATION_TYPES } from '../lib/socketEvents';
 import { getNextQuestion } from '../services/adaptiveEngine';
 import { logAudit } from '../services/audit';
+import { expireSessionIfNeeded } from '../services/examTiming';
+import { applyScoreDelta, pointsForAnswer } from '../services/scoring';
+import { isExamNetworkAllowed } from '../middleware/examNetwork';
+import { normalizeIp } from '../utils/cidr';
+import {
+  DEVICE_CREDENTIAL_HEADER,
+  DEVICE_ID_HEADER,
+  authenticateDeviceCredentials,
+  isDeviceEnforcementActive,
+  touchDevice,
+} from '../services/deviceIdentity';
 
 interface SocketUser {
   id: string;
@@ -31,6 +43,65 @@ function socketUser(socket: { data: Record<string, unknown> }): SocketUser {
 
 function forbid(socket: { emit: (event: string, payload: unknown) => void }, code = 'FORBIDDEN'): void {
   socket.emit('auth:error', { code });
+}
+
+function handshakeUserAgent(socket: Socket): string | null {
+  const value = socket.handshake.headers['user-agent'];
+  return typeof value === 'string' ? value.slice(0, 300) : null;
+}
+
+/**
+ * Socket-side student LAN gate. Mirrors the REST gate and re-evaluates the
+ * effective policy on every examination event, so a policy change cannot be
+ * bypassed by an already-open socket. Staff are never restricted.
+ */
+function guardStudentNetwork(socket: Socket, event: string): boolean {
+  const user = socketUser(socket);
+  if (user.role !== 'student') return true;
+
+  const ip = normalizeIp(socket.handshake.address || '');
+  if (!isExamNetworkAllowed(ip)) {
+    logAudit({
+      eventType: 'EXAM_NETWORK_DENIED',
+      actorId: user.id,
+      actorRole: 'student',
+      targetUserId: null,
+      ip: ip || null,
+      userAgent: handshakeUserAgent(socket),
+      metadata: { channel: 'socket', event },
+    });
+
+    socket.emit('auth:error', { code: 'EXAM_UNAUTHORIZED_NETWORK' });
+    return false;
+  }
+
+  // Device approval is an additional check on top of the LAN policy. The
+  // credential was verified at handshake; the current status is re-read on each
+  // event so revocation takes effect without waiting for a new connection.
+  if (isDeviceEnforcementActive()) {
+    const deviceDbId = typeof socket.data.deviceDbId === 'string' ? socket.data.deviceDbId : '';
+    const device = deviceDbId
+      ? (db.prepare('SELECT status FROM lab_devices WHERE id = ?').get(deviceDbId) as
+          | { status: string }
+          | undefined)
+      : undefined;
+
+    if (!device || device.status !== 'approved') {
+      logAudit({
+        eventType: 'DEVICE_AUTH_FAILED',
+        actorId: user.id,
+        actorRole: 'student',
+        targetUserId: null,
+        ip: ip || null,
+        userAgent: handshakeUserAgent(socket),
+        metadata: { channel: 'socket', event, reason: 'device_not_approved' },
+      });
+      socket.emit('auth:error', { code: 'EXAM_DEVICE_UNAUTHORIZED' });
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /** Students must never receive the answer key over the real-time channel. */
@@ -96,6 +167,55 @@ export function setupSocketHandlers(io: Server): void {
       rollNo: row.rollNo,
       systemNo: Number(row.systemNo) || 0,
     };
+
+    // Students may only open an examination socket from an authorized laboratory
+    // network. Teachers and administrators are exempt from the student policy.
+    if (row.role === 'student') {
+      const ip = normalizeIp(socket.handshake.address || '');
+      if (!isExamNetworkAllowed(ip)) {
+        logAudit({
+          eventType: 'EXAM_NETWORK_DENIED',
+          actorId: row.id,
+          actorRole: 'student',
+          targetUserId: null,
+          ip: ip || null,
+          userAgent: handshakeUserAgent(socket),
+          metadata: { channel: 'socket', event: 'handshake' },
+        });
+        next(new Error('NETWORK_UNAUTHORIZED'));
+        return;
+      }
+    }
+
+    if (row.role === 'student' && isDeviceEnforcementActive()) {
+      authenticateDeviceCredentials(
+        socket.handshake.headers[DEVICE_ID_HEADER],
+        socket.handshake.headers[DEVICE_CREDENTIAL_HEADER]
+      )
+        .then((result) => {
+          if (!result.ok) {
+            logAudit({
+              eventType: 'DEVICE_AUTH_FAILED',
+              actorId: row.id,
+              actorRole: 'student',
+              targetUserId: null,
+              ip: normalizeIp(socket.handshake.address || '') || null,
+              userAgent: handshakeUserAgent(socket),
+              metadata: { channel: 'socket', event: 'handshake', reason: result.code },
+            });
+            next(new Error(result.code === 'DEVICE_NOT_APPROVED' ? 'DEVICE_NOT_APPROVED' : 'DEVICE_UNAUTHORIZED'));
+            return;
+          }
+
+          socket.data.deviceDbId = result.device.id;
+          socket.data.deviceId = result.device.deviceId;
+          touchDevice(result.device.id);
+          next();
+        })
+        .catch(() => next(new Error('DEVICE_UNAUTHORIZED')));
+      return;
+    }
+
     next();
   });
 
@@ -218,6 +338,7 @@ export function setupSocketHandlers(io: Server): void {
           forbid(socket);
           return;
         }
+        if (!guardStudentNetwork(socket, SOCKET_EVENTS.STUDENT_JOIN)) return;
 
         const sessionId = typeof data?.sessionId === 'string' ? data.sessionId : '';
         if (!sessionId) {
@@ -239,7 +360,19 @@ export function setupSocketHandlers(io: Server): void {
           return;
         }
 
-        db.prepare('UPDATE exam_sessions SET socketId=?,status=? WHERE id=?').run(socket.id, 'active', session.id);
+        // Joining cannot revive an expired session.
+        const joinedTiming = expireSessionIfNeeded(session.id);
+        if (joinedTiming?.expired) {
+          socket.emit(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'timeout' });
+          return;
+        }
+
+        db.prepare('UPDATE exam_sessions SET socketId=?,status=?,timeRemaining=? WHERE id=?').run(
+          socket.id,
+          'active',
+          joinedTiming?.remainingSeconds ?? session.timeRemaining,
+          session.id
+        );
 
         connectedStudents.set(socket.id, {
           userId: user.id,
@@ -264,6 +397,14 @@ export function setupSocketHandlers(io: Server): void {
           status: session.status,
         });
 
+        // Authoritative time snapshot for the student display.
+        socket.emit(SOCKET_EVENTS.TIME_UPDATE, {
+          timeRemaining: joinedTiming?.remainingSeconds ?? 0,
+          remainingSeconds: joinedTiming?.remainingSeconds ?? 0,
+          deadlineAt: joinedTiming?.deadlineAt ?? null,
+          serverTime: new Date().toISOString(),
+        });
+
         const answered = JSON.parse(session.answeredQuestions || '[]');
         const answeredIds = answered.map((entry: any) => entry.questionId);
         const question = getNextQuestion(session.examId, session.currentLevel, answeredIds);
@@ -274,6 +415,7 @@ export function setupSocketHandlers(io: Server): void {
       socket.on(SOCKET_EVENTS.VIOLATION, (data: any) => {
         const sdata = connectedStudents.get(socket.id);
         if (!sdata) return;
+        if (!guardStudentNetwork(socket, SOCKET_EVENTS.VIOLATION)) return;
 
         const violationType = typeof data?.violationType === 'string' ? data.violationType : '';
         if (!VIOLATION_TYPES.has(violationType)) {
@@ -321,6 +463,22 @@ export function setupSocketHandlers(io: Server): void {
           status: newStatus,
         });
 
+        logAudit({
+          eventType: 'EXAM_VIOLATION_RECORDED',
+          actorId: user.id,
+          actorRole: 'student',
+          targetUserId: null,
+          ip: normalizeIp(socket.handshake.address || '') || null,
+          userAgent: handshakeUserAgent(socket),
+          metadata: {
+            examId: session.examId,
+            sessionId: session.id,
+            violationType,
+            violationCount: newCount,
+            status: newStatus,
+          },
+        });
+
         if (newStatus === 'under_review') {
           socket.emit('exam:warning', {
             message: `⚠️ You have ${newCount} violations. Your exam is under review.`,
@@ -338,9 +496,18 @@ export function setupSocketHandlers(io: Server): void {
       socket.on(SOCKET_EVENTS.ANSWER_SUBMIT, (data: any) => {
         const sdata = connectedStudents.get(socket.id);
         if (!sdata) return;
+        if (!guardStudentNetwork(socket, SOCKET_EVENTS.ANSWER_SUBMIT)) return;
 
         const session = db.prepare('SELECT * FROM exam_sessions WHERE id=?').get(sdata.sessionId) as any;
         if (!session || session.status !== 'active') return;
+
+        // Answers after the server deadline are never accepted.
+        const answerTiming = expireSessionIfNeeded(session.id);
+        if (answerTiming?.expired) {
+          socket.emit('answer:error', { code: 'EXAM_TIME_EXPIRED' });
+          socket.emit(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'timeout' });
+          return;
+        }
 
         const questionId = typeof data?.questionId === 'string' ? data.questionId : '';
         const question = db.prepare('SELECT * FROM questions WHERE id=?').get(questionId) as any;
@@ -355,8 +522,16 @@ export function setupSocketHandlers(io: Server): void {
           return;
         }
 
+        const examConfig = db
+          .prepare('SELECT negativeMarking FROM exams WHERE id = ?')
+          .get(session.examId) as { negativeMarking: number } | undefined;
+
         const isCorrect = question.correctOption === Number(data?.selectedOption);
-        const pointsEarned = isCorrect ? question.points : 0;
+        const pointsEarned = pointsForAnswer(
+          isCorrect,
+          Number(question.points) || 0,
+          Number(examConfig?.negativeMarking) || 0
+        );
 
         answered.push({
           questionId,
@@ -376,7 +551,7 @@ export function setupSocketHandlers(io: Server): void {
           else if (newLevel === 'medium') newLevel = 'easy';
         }
 
-        const newScore = session.score + pointsEarned;
+        const newScore = applyScoreDelta(session.score, pointsEarned);
         db.prepare('UPDATE exam_sessions SET answeredQuestions=?,currentLevel=?,score=? WHERE id=?').run(
           JSON.stringify(answered),
           newLevel,
@@ -398,10 +573,17 @@ export function setupSocketHandlers(io: Server): void {
         if (nextQ) {
           setTimeout(() => socket.emit(SOCKET_EVENTS.NEXT_QUESTION, { question: forStudentQuestion(nextQ) }), 1500);
         } else {
-          db.prepare("UPDATE exam_sessions SET status='submitted',endTime=? WHERE id=?").run(
+          db.prepare("UPDATE exam_sessions SET status='submitted',endTime=?,timeRemaining=0 WHERE id=?").run(
             new Date().toISOString(),
             session.id
           );
+          logAudit({
+            eventType: 'EXAM_SESSION_SUBMITTED',
+            actorId: user.id,
+            actorRole: 'student',
+            targetUserId: null,
+            metadata: { examId: session.examId, sessionId: session.id, reason: 'completed' },
+          });
           setTimeout(() => socket.emit(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'complete' }), 1500);
         }
 
@@ -416,18 +598,29 @@ export function setupSocketHandlers(io: Server): void {
       socket.on(SOCKET_EVENTS.HEARTBEAT, () => {
         const sdata = connectedStudents.get(socket.id);
         if (!sdata) return;
+        if (!guardStudentNetwork(socket, SOCKET_EVENTS.HEARTBEAT)) return;
         const session = db.prepare('SELECT * FROM exam_sessions WHERE id=?').get(sdata.sessionId) as any;
         if (!session || session.status !== 'active') return;
 
-        const newTime = Math.max(0, session.timeRemaining - 1);
-        db.prepare('UPDATE exam_sessions SET timeRemaining=? WHERE id=?').run(newTime, session.id);
-        socket.emit(SOCKET_EVENTS.TIME_UPDATE, { timeRemaining: newTime });
+        // A heartbeat cannot create time: it only reports the server deadline.
+        const timing = expireSessionIfNeeded(session.id);
+        if (!timing) return;
 
-        if (newTime <= 0) {
-          db.prepare("UPDATE exam_sessions SET status='submitted',endTime=? WHERE id=?").run(
-            new Date().toISOString(),
+        if (!timing.expired) {
+          db.prepare('UPDATE exam_sessions SET timeRemaining=? WHERE id=?').run(
+            timing.remainingSeconds,
             session.id
           );
+        }
+
+        socket.emit(SOCKET_EVENTS.TIME_UPDATE, {
+          timeRemaining: timing.remainingSeconds,
+          remainingSeconds: timing.remainingSeconds,
+          deadlineAt: timing.deadlineAt,
+          serverTime: new Date().toISOString(),
+        });
+
+        if (timing.expired) {
           socket.emit(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'timeout' });
         }
       });
@@ -435,10 +628,26 @@ export function setupSocketHandlers(io: Server): void {
       socket.on(SOCKET_EVENTS.EXAM_COMPLETE, () => {
         const sdata = connectedStudents.get(socket.id);
         if (!sdata) return;
-        db.prepare("UPDATE exam_sessions SET status='submitted',endTime=? WHERE id=?").run(
+        if (!guardStudentNetwork(socket, SOCKET_EVENTS.EXAM_COMPLETE)) return;
+
+        const session = db
+          .prepare('SELECT examId, status FROM exam_sessions WHERE id = ? AND studentId = ?')
+          .get(sdata.sessionId, user.id) as { examId: string; status: string } | undefined;
+        if (!session) return;
+
+        db.prepare("UPDATE exam_sessions SET status='submitted',endTime=?,timeRemaining=0 WHERE id=?").run(
           new Date().toISOString(),
           sdata.sessionId
         );
+
+        logAudit({
+          eventType: 'EXAM_SESSION_SUBMITTED',
+          actorId: user.id,
+          actorRole: 'student',
+          targetUserId: null,
+          metadata: { examId: session.examId, sessionId: sdata.sessionId, reason: 'student' },
+        });
+
         io.to('teachers').emit('teacher:exam_complete', {
           studentId: user.id,
           sessionId: sdata.sessionId,

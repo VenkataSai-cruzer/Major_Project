@@ -5,6 +5,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import multer from 'multer';
+
 import { config } from './config/env';
 
 // Initialise the database (and migrations) before routes bind to it.
@@ -12,11 +13,15 @@ import './db/database';
 
 import authRoutes from './routes/auth';
 import examRoutes from './routes/exam';
+import examCandidateRoutes from './routes/examCandidates';
+import examSettingsRoutes from './routes/examSettings';
+import examResultsRoutes from './routes/examResults';
 import questionRoutes from './routes/questions';
 import studentRoutes from './routes/students';
 import adminRoutes from './routes/admin';
 import uploadRoutes from './routes/upload';
 import certificateRoutes from './routes/certificate';
+import infrastructureRoutes from './infrastructure/router';
 import { authenticate, requireTeacher } from './middleware/auth';
 import { setupSocketHandlers } from './socket/handlers';
 import { registerSocketServer } from './socket/state';
@@ -85,11 +90,19 @@ export function createApp(): express.Express {
 
   app.use('/api/auth', authRoutes);
   app.use('/api/admin', adminRoutes);
+  // Examination management routes are registered before the general exam router:
+  // they own candidate assignment, schedule/instructions and results paths.
+  app.use('/api/exam', examCandidateRoutes);
+  app.use('/api/exam', examSettingsRoutes);
+  app.use('/api/exam', examResultsRoutes);
   app.use('/api/exam', examRoutes);
   app.use('/api/questions', questionRoutes);
   app.use('/api/students', studentRoutes);
   app.use('/api/upload', uploadRoutes);
   app.use('/api/certificate', certificateRoutes);
+  // Admin-only infrastructure plane. Authentication and role checks are applied
+  // inside the router, so teachers and students receive 403 from the backend.
+  app.use('/api/infrastructure', infrastructureRoutes);
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', db: 'sqlite', timestamp: new Date().toISOString() });

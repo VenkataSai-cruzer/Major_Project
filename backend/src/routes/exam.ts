@@ -1,7 +1,23 @@
 import { Router, Response } from 'express';
 import db from '../db/database';
 import { authenticate, requireStudent, requireTeacher, AuthRequest } from '../middleware/auth';
-import { logAudit } from '../services/audit';
+import { requireStudentExamNetwork } from '../middleware/examNetwork';
+import { requireStudentExamDevice } from '../middleware/deviceAuth';
+import { logAudit, requestMeta } from '../services/audit';
+import {
+  computeSessionDeadline,
+  ensureSessionDeadline,
+  expireSessionIfNeeded,
+} from '../services/examTiming';
+import { canManageExam } from '../services/examAccess';
+import { applyScoreDelta, normalizeNegativeMarking, pointsForAnswer } from '../services/scoring';
+import {
+  ExamSettingsError,
+  examWindowState,
+  normalizeInstructions,
+  normalizeScheduledAt,
+  validateScheduleWindow,
+} from '../services/examSettings';
 
 const router = Router();
 
@@ -45,6 +61,25 @@ router.post('/', authenticate, requireTeacher, (req: AuthRequest, res: Response)
     res.status(400).json({ error: 'Title required', code: 'VALIDATION_ERROR' });
     return;
   }
+
+  let instructions = '';
+  let scheduledStartAt: string | null = null;
+  let scheduledEndAt: string | null = null;
+  let negativeMarking = 0;
+  try {
+    instructions = normalizeInstructions(req.body?.instructions);
+    scheduledStartAt = normalizeScheduledAt(req.body?.scheduledStartAt, 'Scheduled start');
+    scheduledEndAt = normalizeScheduledAt(req.body?.scheduledEndAt, 'Scheduled end');
+    negativeMarking = normalizeNegativeMarking(req.body?.negativeMarking);
+    validateScheduleWindow(scheduledStartAt, scheduledEndAt);
+  } catch (error) {
+    if (error instanceof ExamSettingsError) {
+      res.status(error.status).json({ error: error.message, code: error.code });
+      return;
+    }
+    throw error;
+  }
+
   const id = crypto.randomUUID();
   // Auto-set assignedTeacherId from createdBy if the creator is a teacher.
   let assignedTeacherId: string | undefined;
@@ -53,7 +88,10 @@ router.post('/', authenticate, requireTeacher, (req: AuthRequest, res: Response)
     assignedTeacherId = req.user!.id;
   }
   db.prepare(
-    `INSERT INTO exams (id,title,description,duration,createdBy,assignedTeacherId,violationThreshold,pointDeductionPerViolation) VALUES (?,?,?,?,?,?,?,?)`
+    `INSERT INTO exams
+       (id,title,description,duration,createdBy,assignedTeacherId,violationThreshold,pointDeductionPerViolation,
+        instructions,scheduledStartAt,scheduledEndAt,negativeMarking)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
   ).run(
     id,
     title.trim().slice(0, 200),
@@ -62,21 +100,43 @@ router.post('/', authenticate, requireTeacher, (req: AuthRequest, res: Response)
     req.user!.id,
     assignedTeacherId,
     Math.min(100, Math.max(1, Number(violationThreshold) || 3)),
-    Math.min(100, Math.max(0, Number(pointDeductionPerViolation) || 5))
+    Math.min(100, Math.max(0, Number(pointDeductionPerViolation) || 5)),
+    instructions,
+    scheduledStartAt,
+    scheduledEndAt,
+    negativeMarking
   );
+
+  logAudit({
+    eventType: 'EXAM_CREATED',
+    actorId: req.user!.id,
+    actorRole: req.user!.role,
+    targetUserId: null,
+    ...requestMeta(req),
+    metadata: {
+      examId: id,
+      title: title.trim().slice(0, 200),
+      scheduledStartAt,
+      scheduledEndAt,
+      negativeMarking,
+      hasInstructions: instructions.length > 0,
+      assignedTeacherId,
+    },
+  });
+
   const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(id);
   res.status(201).json(withId(exam));
 });
 
 // GET /api/exam/active/current — any authenticated account
-router.get('/active/current', authenticate, (_req: AuthRequest, res: Response): void => {
+router.get('/active/current', authenticate, requireStudentExamNetwork, requireStudentExamDevice, (_req: AuthRequest, res: Response): void => {
   const exam = db.prepare("SELECT * FROM exams WHERE status = 'active' LIMIT 1").get() as any;
   res.json(exam ? withId(exam) : null);
 });
 
 // GET /api/exam/session/:sessionId — owner or staff
-router.get('/session/:sessionId', authenticate, (req: AuthRequest, res: Response): void => {
-  const session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(req.params.sessionId) as any;
+router.get('/session/:sessionId', authenticate, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
+  let session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(req.params.sessionId) as any;
   if (!session) {
     res.status(404).json({ error: 'Session not found.', code: 'NOT_FOUND' });
     return;
@@ -86,14 +146,27 @@ router.get('/session/:sessionId', authenticate, (req: AuthRequest, res: Response
     return;
   }
 
+  // Reading a session also enforces the deadline, so a student who reloads after
+  // time is up cannot see an active examination.
+  const timing = expireSessionIfNeeded(session.id);
+  if (timing?.expired) {
+    session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(session.id) as any;
+  }
+
   const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(session.examId) as any;
   session.answeredQuestions = JSON.parse(session.answeredQuestions || '[]');
   session.violations = JSON.parse(session.violations || '[]');
-  res.json({ ...withId(session), examId: exam ? withId(exam) : null });
+  res.json({
+    ...withId(session),
+    examId: exam ? withId(exam) : null,
+    deadlineAt: timing?.deadlineAt ?? null,
+    remainingSeconds: timing?.remainingSeconds ?? 0,
+    serverTime: new Date().toISOString(),
+  });
 });
 
 // POST /api/exam/session/:sessionId/answer — owning student only
-router.post('/session/:sessionId/answer', authenticate, requireStudent, (req: AuthRequest, res: Response): void => {
+router.post('/session/:sessionId/answer', authenticate, requireStudent, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
   const { questionId, selectedOption, timeTaken } = req.body || {};
   const session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(req.params.sessionId) as any;
 
@@ -103,6 +176,21 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, (req: Au
   }
   if (session.status !== 'active') {
     res.status(400).json({ error: 'Session not active', code: 'INVALID_STATE' });
+    return;
+  }
+
+  // Server deadline is authoritative: a late answer is rejected and the session
+  // is submitted in the same request, regardless of what the client claims.
+  const timing = expireSessionIfNeeded(session.id);
+  if (timing?.expired) {
+    res.status(409).json({
+      error: 'The examination time has expired. This answer was rejected.',
+      code: 'EXAM_TIME_EXPIRED',
+      submitted: true,
+      deadlineAt: timing.deadlineAt,
+      remainingSeconds: 0,
+      serverTime: new Date().toISOString(),
+    });
     return;
   }
 
@@ -118,8 +206,16 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, (req: Au
     return;
   }
 
+  const examConfig = db
+    .prepare('SELECT negativeMarking FROM exams WHERE id = ?')
+    .get(session.examId) as { negativeMarking: number } | undefined;
+
   const isCorrect = question.correctOption === Number(selectedOption);
-  const pointsEarned = isCorrect ? question.points : 0;
+  const pointsEarned = pointsForAnswer(
+    isCorrect,
+    Number(question.points) || 0,
+    Number(examConfig?.negativeMarking) || 0
+  );
 
   answered.push({
     questionId,
@@ -131,7 +227,7 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, (req: Au
   });
 
   let newLevel = session.currentLevel;
-  const newScore = session.score + pointsEarned;
+  const newScore = applyScoreDelta(session.score, pointsEarned);
   if (isCorrect) {
     if (newLevel === 'easy') newLevel = 'medium';
     else if (newLevel === 'medium') newLevel = 'hard';
@@ -147,14 +243,27 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, (req: Au
     session.id
   );
 
-  const answeredIds = answered.map((entry: any) => entry.questionId);
-  const nextQ = db.prepare('SELECT * FROM questions WHERE examId = ? AND difficulty = ?').all(session.examId, newLevel) as any[];
+  const answeredIds = new Set(answered.map((entry: any) => entry.questionId));
+  const pool = db
+    .prepare('SELECT * FROM questions WHERE examId = ? AND difficulty = ?')
+    .all(session.examId, newLevel) as any[];
+  const nextQ = pool.filter((candidate) => !answeredIds.has(candidate.id));
+  const examComplete = nextQ.length === 0;
 
-  if (!nextQ) {
-    db.prepare("UPDATE exam_sessions SET status='submitted',endTime=? WHERE id=?").run(
+  // Answering the last available question ends the session here, exactly like the
+  // socket path, so the REST client cannot keep answering a completed attempt.
+  if (examComplete) {
+    db.prepare("UPDATE exam_sessions SET status='submitted',endTime=?,timeRemaining=0 WHERE id=?").run(
       new Date().toISOString(),
       session.id
     );
+    logAudit({
+      eventType: 'EXAM_SESSION_SUBMITTED',
+      actorId: req.user!.id,
+      actorRole: 'student',
+      targetUserId: null,
+      metadata: { examId: session.examId, sessionId: session.id, reason: 'completed' },
+    });
   }
 
   res.json({
@@ -162,42 +271,65 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, (req: Au
     pointsEarned,
     newLevel,
     newScore,
-    nextQuestion: nextQ && nextQ.length > 0 ? forStudent(nextQ[0]) : null,
-    examComplete: !nextQ,
+    nextQuestion: examComplete ? null : forStudent(nextQ[0]),
+    examComplete,
+    deadlineAt: timing?.deadlineAt ?? null,
+    remainingSeconds: timing?.remainingSeconds ?? 0,
+    serverTime: new Date().toISOString(),
   });
 });
 
 // GET /api/exam/:examId/sessions — staff only
 router.get('/:examId/sessions', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
-  const sessions = db
-    .prepare(
-      `SELECT s.*, u.name as studentName, u.rollNo, u.systemNo FROM exam_sessions s JOIN users u ON s.studentId = u.id WHERE s.examId = ? ORDER BY s.createdAt DESC`
-    )
-    .all(req.params.examId);
+  const sessions = db.prepare(
+    `SELECT s.*, u.name as studentName, u.rollNo, u.systemNo FROM exam_sessions s JOIN users u ON s.studentId = u.id WHERE s.examId = ? ORDER BY s.createdAt DESC`
+  ).all(req.params.examId);
   res.json(withId(sessions));
 });
 
-// PATCH /api/exam/:id/status — staff only
+// PATCH /api/exam/:id/status — assigned staff only
 router.patch('/:id/status', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
   const { status } = req.body || {};
   if (!['draft', 'active', 'completed'].includes(status)) {
     res.status(400).json({ error: 'Invalid exam status.', code: 'VALIDATION_ERROR' });
     return;
   }
-  const result = db.prepare('UPDATE exams SET status = ? WHERE id = ?').run(status, req.params.id);
-  if (result.changes !== 1) {
+
+  const existing = db
+    .prepare('SELECT id, createdBy, assignedTeacherId, status FROM exams WHERE id = ?')
+    .get(req.params.id) as
+    | { id: string; createdBy: string; assignedTeacherId: string | null; status: string }
+    | undefined;
+  if (!existing) {
     res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' });
     return;
   }
+  if (!canManageExam(req.user, existing)) {
+    res.status(403).json({ error: 'You can only manage your own examinations.', code: 'FORBIDDEN' });
+    return;
+  }
+
+  db.prepare('UPDATE exams SET status = ? WHERE id = ?').run(status, req.params.id);
   const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(req.params.id);
+
+  logAudit({
+    eventType: 'EXAM_STATUS_CHANGED',
+    actorId: req.user!.id,
+    actorRole: req.user!.role,
+    targetUserId: null,
+    ...requestMeta(req),
+    metadata: { examId: req.params.id, from: existing.status, to: status },
+  });
+
   res.json(withId(exam));
 });
 
 // POST /api/exam/:id/session/start — the authenticated student only
-// Enforce strict candidate eligibility: students may only start examinations
-// for which they have been explicitly assigned by an admin or the assigned teacher.
+// Enforce strict candidate eligibility AND laboratory network authorization.
+// Students may only start examinations for which they have been explicitly assigned
+// by an admin or the assigned teacher, and only from authorized laboratory computers.
 // No automatic or implicit eligibility is granted.
-router.post('/:id/session/start', authenticate, requireStudent, (req: AuthRequest, res: Response): void => {
+router.post('/:id/session/start', authenticate, requireStudent, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
   const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(req.params.id) as any;
   if (!exam) {
     res.status(404).json({ error: 'Exam not found.', code: 'NOT_FOUND' });
@@ -205,6 +337,27 @@ router.post('/:id/session/start', authenticate, requireStudent, (req: AuthReques
   }
   if (exam.status !== 'active') {
     res.status(400).json({ error: 'Exam is not active', code: 'INVALID_STATE' });
+    return;
+  }
+
+  // The published window is enforced by the server, not by the interface.
+  const window = examWindowState(exam);
+  if (window.state === 'before') {
+    res.status(409).json({
+      error: 'This examination has not started yet.',
+      code: 'EXAM_NOT_STARTED_YET',
+      scheduledStartAt: window.startsAt,
+      serverTime: new Date().toISOString(),
+    });
+    return;
+  }
+  if (window.state === 'after') {
+    res.status(409).json({
+      error: 'The scheduled examination window has closed.',
+      code: 'EXAM_WINDOW_CLOSED',
+      scheduledEndAt: window.endsAt,
+      serverTime: new Date().toISOString(),
+    });
     return;
   }
 
@@ -229,14 +382,30 @@ router.post('/:id/session/start', authenticate, requireStudent, (req: AuthReques
 
   if (!session) {
     const id = crypto.randomUUID();
+    // The server fixes the deadline at start time; it never moves afterwards.
+    const startedAt = new Date();
+    // Duration, capped by the examination's scheduled end time.
+    const deadlineAt = new Date(computeSessionDeadline(exam, startedAt.getTime())).toISOString();
     db.prepare(
-      `INSERT INTO exam_sessions (id,studentId,examId,timeRemaining,status,startTime) VALUES (?,?,?,?,?,?)`
-    ).run(id, req.user!.id, req.params.id, exam.duration, 'active', new Date().toISOString());
+      `INSERT INTO exam_sessions (id,studentId,examId,timeRemaining,status,startTime,deadlineAt) VALUES (?,?,?,?,?,?,?)`
+    ).run(id, req.user!.id, req.params.id, exam.duration, 'active', startedAt.toISOString(), deadlineAt);
     session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(id);
   } else if (['submitted', 'disqualified'].includes(session.status)) {
     res.status(400).json({ error: 'Session already ended', code: 'INVALID_STATE' });
     return;
   } else {
+    const resumed = expireSessionIfNeeded(session.id);
+    if (resumed?.expired) {
+      res.status(409).json({
+        error: 'The examination time has expired. Your answers have been submitted.',
+        code: 'EXAM_TIME_EXPIRED',
+        submitted: true,
+        deadlineAt: resumed.deadlineAt,
+        remainingSeconds: 0,
+        serverTime: new Date().toISOString(),
+      });
+      return;
+    }
     db.prepare("UPDATE exam_sessions SET status = 'active' WHERE id = ?").run(session.id);
     session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(session.id);
   }
@@ -250,11 +419,17 @@ router.post('/:id/session/start', authenticate, requireStudent, (req: AuthReques
     metadata: { examId: exam.id, action: 'start' },
   });
 
-  res.json(withId(session));
+  const timing = ensureSessionDeadline(session.id);
+  res.json({
+    ...withId(session),
+    deadlineAt: timing?.deadlineAt ?? null,
+    remainingSeconds: timing?.remainingSeconds ?? 0,
+    serverTime: new Date().toISOString(),
+  });
 });
 
 // GET /api/exam/:id — authenticated; sanitized and active-only for students
-router.get('/:id', authenticate, (req: AuthRequest, res: Response): void => {
+router.get('/:id', authenticate, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
   const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(req.params.id) as any;
   if (!exam) {
     res.status(404).json({ error: 'Exam not found.', code: 'NOT_FOUND' });

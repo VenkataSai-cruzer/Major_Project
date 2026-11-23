@@ -8,6 +8,14 @@ import api from '../../lib/api';
 import { SOCKET_EVENTS } from '../../../../shared/types';
 import toast from 'react-hot-toast';
 
+interface PublishedResult {
+  sessionId: string;
+  examTitle: string;
+  score: number;
+  sessionStatus: string;
+  endTime: string | null;
+}
+
 export default function StudentWaiting() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -15,6 +23,7 @@ export default function StudentWaiting() {
   const [examStarted, setExamStarted] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [dots, setDots] = useState('');
+  const [published, setPublished] = useState<PublishedResult[]>([]);
 
   useEffect(() => {
     const interval = setInterval(() => setDots((d) => (d.length < 3 ? d + '.' : '')), 600);
@@ -62,6 +71,13 @@ export default function StudentWaiting() {
     }).catch(() => {});
   }, [navigate]);
 
+  useEffect(() => {
+    api
+      .get('/exam/results/published')
+      .then((res) => setPublished(Array.isArray(res.data?.results) ? res.data.results : []))
+      .catch(() => {});
+  }, []);
+
   const handleLogout = async () => {
     await logout();
     navigate('/login');
@@ -102,6 +118,20 @@ export default function StudentWaiting() {
             </div>
           </div>
         </div>
+
+        {published.length > 0 && (
+          <div className="bg-white/5 rounded-xl p-4 mb-6 text-left">
+            <p className="text-white/40 text-xs uppercase tracking-wide mb-2">Published results</p>
+            <div className="space-y-1.5">
+              {published.slice(0, 5).map((result) => (
+                <div key={result.sessionId} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-white/80 truncate">{result.examTitle}</span>
+                  <span className="text-indigo-300 font-semibold shrink-0">{result.score} pts</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Waiting state */}
         {!examStarted ? (

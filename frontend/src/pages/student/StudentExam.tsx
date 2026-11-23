@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldCheck, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSocket } from '../../lib/socket';
+import api from '../../lib/api';
 import { SOCKET_EVENTS } from '../../../../shared/types';
 import Timer from '../../components/ui/Timer';
 import DifficultyBadge from '../../components/ui/DifficultyBadge';
@@ -47,6 +48,8 @@ export default function StudentExam() {
   const [prevLevel, setPrevLevel] = useState<'easy' | 'medium' | 'hard'>('easy');
   const [violationWarning, setViolationWarning] = useState<string | null>(null);
   const [violationCount, setViolationCount] = useState(0);
+  const [instructions, setInstructions] = useState('');
+  const [showInstructions, setShowInstructions] = useState(true);
 
   const questionStartTime = useRef(Date.now());
   const heartbeatInterval = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -209,8 +212,22 @@ export default function StudentExam() {
       toast.error(data.message, { duration: 6000 });
     });
 
-    socket.on(SOCKET_EVENTS.TIME_UPDATE, (data: { timeRemaining: number }) => {
-      setTimeRemaining(data.timeRemaining);
+    // Time always comes from the server deadline; the client never decides it.
+    socket.on(
+      SOCKET_EVENTS.TIME_UPDATE,
+      (data: { timeRemaining?: number; remainingSeconds?: number }) => {
+        const authoritative =
+          typeof data?.remainingSeconds === 'number' ? data.remainingSeconds : data?.timeRemaining;
+        if (typeof authoritative === 'number') setTimeRemaining(Math.max(0, authoritative));
+      }
+    );
+
+    socket.on('answer:error', (data: { code?: string }) => {
+      toast.error(
+        data?.code === 'EXAM_TIME_EXPIRED'
+          ? 'Time is up. Your examination has been submitted.'
+          : 'That answer was not accepted.'
+      );
     });
 
     // Heartbeat every second
@@ -225,10 +242,23 @@ export default function StudentExam() {
       socket.off(SOCKET_EVENTS.EXAM_RESUME);
       socket.off(SOCKET_EVENTS.EXAM_FORCE_SUBMIT);
       socket.off('exam:warning');
+      socket.off('answer:error');
       socket.off(SOCKET_EVENTS.TIME_UPDATE);
       if (heartbeatInterval.current) clearInterval(heartbeatInterval.current);
     };
   }, [sessionId, currentLevel, navigate]);
+
+  // Structured per-examination instructions, served only to the session owner.
+  useEffect(() => {
+    if (!sessionId) return;
+    api
+      .get(`/exam/session/${sessionId}`)
+      .then((res) => {
+        const text = res.data?.examId?.instructions;
+        if (typeof text === 'string' && text.trim()) setInstructions(text.trim());
+      })
+      .catch(() => {});
+  }, [sessionId]);
 
   const handleSubmitAnswer = () => {
     if (selected === null || answered) return;
@@ -289,6 +319,25 @@ export default function StudentExam() {
           <Timer seconds={timeRemaining} onExpire={() => navigate(`/student/complete/${sessionId}`)} />
         </div>
       </header>
+
+      {instructions && showInstructions && (
+        <div className="px-6 pt-4">
+          <div className="max-w-3xl mx-auto card border-indigo-500/30 bg-indigo-500/5 py-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-semibold text-indigo-200 text-sm">Examination instructions</p>
+                <p className="text-white/60 text-sm mt-1 whitespace-pre-line">{instructions}</p>
+              </div>
+              <button
+                onClick={() => setShowInstructions(false)}
+                className="text-white/40 hover:text-white text-xs shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Question Area */}
       <main className="flex-1 flex items-center justify-center p-8">
@@ -362,7 +411,11 @@ export default function StudentExam() {
               </button>
             ) : (
               <div className={`text-center py-3 rounded-xl font-semibold ${result?.isCorrect ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
-                {result?.isCorrect ? `✓ Correct! +${result.pointsEarned} points` : '✗ Incorrect. Next question loading...'}
+                {result?.isCorrect
+                  ? `✓ Correct! +${result.pointsEarned} points`
+                  : result && result.pointsEarned < 0
+                    ? `✗ Incorrect. ${result.pointsEarned} points (negative marking)`
+                    : '✗ Incorrect. Next question loading...'}
               </div>
             )}
           </motion.div>

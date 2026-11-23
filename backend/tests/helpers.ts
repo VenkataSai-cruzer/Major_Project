@@ -28,6 +28,7 @@ export async function seedUser(options: {
   email?: string;
   password?: string;
   name?: string;
+  department?: string;
   systemNo?: number;
 } = {}): Promise<SeededUser> {
   sequence += 1;
@@ -42,7 +43,7 @@ export async function seedUser(options: {
     name,
     rollNo,
     email,
-    department: 'CSE',
+    department: options.department ?? 'CSE',
     systemNo: options.systemNo ?? 1,
     role,
     status: options.status ?? 'active',

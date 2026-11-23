@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
-  ShieldCheck, Users, UserCheck, UserX, Search, Upload, Plus, LogOut, Settings,
+  ShieldCheck, Users, UserCheck, UserX, Search, Upload, Plus, LogOut, Settings, Network,
   RefreshCw, KeyRound, Ban, CheckCircle2, Clock, History, X, FileSpreadsheet, Mail,
 } from 'lucide-react';
 import api, { getApiError } from '../../lib/api';
@@ -225,6 +225,12 @@ export default function AdminDashboard() {
         </div>
         <div className="flex items-center gap-3">
           <span className="text-white/40 text-sm hidden md:block">{user?.name}</span>
+          <button
+            onClick={() => navigate('/admin/infrastructure/overview')}
+            className="btn-secondary flex items-center gap-2 text-sm py-2"
+          >
+            <Network size={15} /> Infrastructure
+          </button>
           <button onClick={() => navigate('/account/settings')} className="btn-secondary flex items-center gap-2 text-sm py-2">
             <Settings size={15} /> Account
           </button>

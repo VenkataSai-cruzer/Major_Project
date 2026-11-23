@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Plus, Trash2, BookOpen } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, BookOpen, Users, Save, BarChart3 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../../lib/api';
+import api, { getApiError } from '../../lib/api';
 import DifficultyBadge from '../../components/ui/DifficultyBadge';
 
 interface Question {
@@ -19,11 +19,32 @@ interface Question {
 
 const getQId = (q: Question) => q._id || q.id || '';
 
+interface ExamMeta {
+  title: string;
+  status: string;
+  instructions?: string;
+  scheduledStartAt?: string | null;
+  scheduledEndAt?: string | null;
+  resultsPublished?: number;
+  negativeMarking?: number;
+}
+
+/** ISO timestamp -> value accepted by <input type="datetime-local">. */
+function toLocalInput(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export default function ExamSetup() {
   const { examId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
-  const [exam, setExam] = useState<{ title: string; status: string } | null>(null);
+  const [exam, setExam] = useState<ExamMeta | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
+  const [settings, setSettings] = useState({ instructions: '', start: '', end: '', negativeMarking: '0' });
+  const [savingSettings, setSavingSettings] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newQ, setNewQ] = useState({
     text: '', options: ['', '', '', ''], correctOption: 0,
@@ -32,9 +53,41 @@ export default function ExamSetup() {
 
   useEffect(() => {
     if (!examId) return;
-    api.get(`/exam/${examId}`).then((r) => setExam(r.data));
+    api.get(`/exam/${examId}`).then((r) => {
+      setExam(r.data);
+      setSettings({
+        instructions: r.data.instructions ?? '',
+        start: toLocalInput(r.data.scheduledStartAt),
+        end: toLocalInput(r.data.scheduledEndAt),
+        negativeMarking: String(r.data.negativeMarking ?? 0),
+      });
+    });
     api.get(`/questions/${examId}`).then((r) => setQuestions(r.data));
   }, [examId]);
+
+  const saveSettings = async () => {
+    if (!examId) return;
+    if (settings.start && settings.end && new Date(settings.end) <= new Date(settings.start)) {
+      toast.error('The end time must be after the start time.');
+      return;
+    }
+
+    setSavingSettings(true);
+    try {
+      const res = await api.patch(`/exam/${examId}/settings`, {
+        instructions: settings.instructions,
+        scheduledStartAt: settings.start ? new Date(settings.start).toISOString() : null,
+        scheduledEndAt: settings.end ? new Date(settings.end).toISOString() : null,
+        negativeMarking: Number(settings.negativeMarking),
+      });
+      setExam((prev) => ({ ...(prev ?? { title: '', status: 'draft' }), ...res.data.exam }));
+      toast.success('Examination schedule and instructions saved.');
+    } catch (error) {
+      toast.error(getApiError(error).message);
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const handleAddQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,9 +121,91 @@ export default function ExamSetup() {
             <h1 className="text-2xl font-bold">{exam?.title || 'Loading...'}</h1>
             <p className="text-white/40 mt-1">{questions.length} questions total</p>
           </div>
-          <button onClick={() => setShowAddForm(true)} className="btn-primary flex items-center gap-2">
-            <Plus size={16} /> Add Question
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => navigate(`/staff/exam/${examId}/results`)}
+              className="btn-secondary flex items-center gap-2"
+            >
+              <BarChart3 size={16} /> Results
+            </button>
+            <button
+              onClick={() => navigate(`/staff/exam/${examId}/candidates`)}
+              className="btn-secondary flex items-center gap-2"
+            >
+              <Users size={16} /> Candidates
+            </button>
+            <button onClick={() => setShowAddForm(true)} className="btn-primary flex items-center gap-2">
+              <Plus size={16} /> Add Question
+            </button>
+          </div>
+        </div>
+
+        <div className="card mb-8">
+          <h2 className="font-semibold text-white mb-1">Schedule and instructions</h2>
+          <p className="text-white/40 text-xs mb-4">
+            The server only accepts a start inside this window, and every session deadline is capped by the end time.
+            Leave both empty to allow starting at any time and running for the full duration.
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+            <div>
+              <label className="text-xs text-white/50 mb-1 block">Window opens</label>
+              <input
+                type="datetime-local"
+                className="input"
+                value={settings.start}
+                onChange={(event) => setSettings({ ...settings, start: event.target.value })}
+              />
+            </div>
+            <div>
+              <label className="text-xs text-white/50 mb-1 block">Window closes</label>
+              <input
+                type="datetime-local"
+                className="input"
+                value={settings.end}
+                onChange={(event) => setSettings({ ...settings, end: event.target.value })}
+              />
+            </div>
+          </div>
+
+          <label className="text-xs text-white/50 mb-1 block">Examination instructions</label>
+          <textarea
+            className="input resize-none h-28"
+            placeholder="Rules, permitted items and what students should do before starting"
+            value={settings.instructions}
+            onChange={(event) => setSettings({ ...settings, instructions: event.target.value })}
+          />
+
+          <div className="mt-3 max-w-xs">
+            <label className="text-xs text-white/50 mb-1 block">Negative marking for wrong answers</label>
+            <select
+              className="input"
+              value={settings.negativeMarking}
+              onChange={(event) => setSettings({ ...settings, negativeMarking: event.target.value })}
+            >
+              <option value="0">Off — no penalty</option>
+              <option value="0.25">25% of the question's points</option>
+              <option value="0.33">33% of the question's points</option>
+              <option value="0.5">50% of the question's points</option>
+              <option value="1">100% of the question's points</option>
+            </select>
+            <p className="text-white/30 text-xs mt-1">
+              A wrong answer removes this fraction of that question's points. The session score never falls below zero.
+            </p>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 mt-3">
+            <p className="text-white/30 text-xs">
+              Instructions are shown to assigned students. Schedule values are interpreted in your browser timezone.
+            </p>
+            <button
+              onClick={saveSettings}
+              disabled={savingSettings}
+              className="btn-primary text-sm py-2 flex items-center gap-2 disabled:opacity-50 whitespace-nowrap"
+            >
+              <Save size={14} /> {savingSettings ? 'Saving...' : 'Save settings'}
+            </button>
+          </div>
         </div>
 
         {(['easy', 'medium', 'hard'] as const).map((level) => (

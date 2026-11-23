@@ -94,6 +94,10 @@ export interface ExamSession {
   startTime: string;
   endTime?: string;
   timeRemaining: number;
+  /** Server-fixed deadline. Remaining time is always derived from this. */
+  deadlineAt?: string | null;
+  /** Authoritative remaining seconds returned by the server. */
+  remainingSeconds?: number;
 }
 
 export interface Exam {

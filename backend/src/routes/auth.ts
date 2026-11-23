@@ -123,6 +123,13 @@ router.post(
           : '';
     const identifier = identifierRaw.trim();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const portalRaw = typeof req.body?.portal === 'string' ? req.body.portal.trim().toLowerCase() : '';
+
+    const PORTAL_ROLES: Record<string, string> = { admin: 'admin', staff: 'teacher', student: 'student' };
+    if (portalRaw && !(portalRaw in PORTAL_ROLES)) {
+      res.status(400).json({ error: 'Invalid sign-in portal.', code: 'VALIDATION_ERROR' });
+      return;
+    }
 
     if (!identifier || !password) {
       res.status(400).json({ error: 'Account identifier and password are required.', code: 'VALIDATION_ERROR' });
@@ -155,7 +162,24 @@ router.post(
         actorRole: user?.role ?? null,
         targetUserId: user?.id ?? null,
         ...requestMeta(req),
-        metadata: { reason: 'invalid_credentials', identifier: identifier.slice(0, 120) },
+        metadata: { reason: 'invalid_credentials', identifier: identifier.slice(0, 120), portal: portalRaw || null },
+      });
+      res.status(401).json({ error: 'Invalid credentials.', code: 'INVALID_CREDENTIALS' });
+      return;
+    }
+
+    // Portal separation: credentials valid for the account but not for this portal
+    // must not authenticate. Return a generic authentication error to avoid
+    // confirming account existence or role across portals.
+    if (portalRaw && user.role !== PORTAL_ROLES[portalRaw]) {
+      loginLimiter.recordFailure(identifierKey);
+      logAudit({
+        eventType: 'LOGIN_FAILED',
+        actorId: user.id,
+        actorRole: user.role,
+        targetUserId: user.id,
+        ...requestMeta(req),
+        metadata: { reason: 'portal_forbidden', portal: portalRaw },
       });
       res.status(401).json({ error: 'Invalid credentials.', code: 'INVALID_CREDENTIALS' });
       return;
@@ -211,13 +235,12 @@ router.post(
       actorRole: user.role,
       targetUserId: user.id,
       ...requestMeta(req),
-      metadata: { role: user.role },
+      metadata: { role: user.role, portal: portalRaw || null },
     });
 
     res.json({ success: true, user: safeUserResponse(user) });
   })
 );
-
 // ─── Refresh / logout / me ───────────────────────────────────────────────────
 
 router.post(

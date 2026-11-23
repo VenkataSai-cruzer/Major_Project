@@ -14,7 +14,7 @@ interface SessionData {
   status: string;
   startTime: string;
   endTime: string;
-  examId: { title: string; violationThreshold: number };
+  examId: { title: string; violationThreshold: number; resultsPublished?: number | boolean };
 }
 
 export default function ExamComplete() {
@@ -28,7 +28,9 @@ export default function ExamComplete() {
     if (!sessionId) return;
     api.get(`/exam/session/${sessionId}`).then((res) => {
       setSession(res.data);
-      const isClean = res.data.violationCount < (res.data.examId?.violationThreshold || 3);
+      const isClean =
+        res.data.violationCount < (res.data.examId?.violationThreshold || 3) &&
+        (res.data.examId?.resultsPublished === true || Number(res.data.examId?.resultsPublished) === 1);
       if (isClean) {
         setTimeout(() => setShowConfetti(true), 500);
         setTimeout(() => setShowConfetti(false), 8000);
@@ -73,6 +75,8 @@ export default function ExamComplete() {
   const timeTaken = session.startTime && session.endTime
     ? Math.round((new Date(session.endTime).getTime() - new Date(session.startTime).getTime()) / 60000)
     : 0;
+  const resultsPublished =
+    session.examId?.resultsPublished === true || Number(session.examId?.resultsPublished) === 1;
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6">
@@ -110,18 +114,28 @@ export default function ExamComplete() {
 
         {/* Stats */}
         <div className="card mb-6">
-          <div className="grid grid-cols-2 gap-4 mb-4">
-            <div className="bg-white/5 rounded-xl p-4 text-center">
-              <p className="text-4xl font-bold text-indigo-400">{session.score}</p>
-              <p className="text-white/40 text-xs mt-1">Total Score</p>
-              <p className="text-white/20 text-xs">of {maxPossible} possible</p>
+          {resultsPublished ? (
+            <div className="grid grid-cols-2 gap-4 mb-4">
+              <div className="bg-white/5 rounded-xl p-4 text-center">
+                <p className="text-4xl font-bold text-indigo-400">{session.score}</p>
+                <p className="text-white/40 text-xs mt-1">Total Score</p>
+                <p className="text-white/20 text-xs">of {maxPossible} possible</p>
+              </div>
+              <div className="bg-white/5 rounded-xl p-4 text-center">
+                <p className="text-4xl font-bold text-purple-400">{accuracy}%</p>
+                <p className="text-white/40 text-xs mt-1">Accuracy</p>
+                <p className="text-white/20 text-xs">{correctQ}/{totalQ} correct</p>
+              </div>
             </div>
-            <div className="bg-white/5 rounded-xl p-4 text-center">
-              <p className="text-4xl font-bold text-purple-400">{accuracy}%</p>
-              <p className="text-white/40 text-xs mt-1">Accuracy</p>
-              <p className="text-white/20 text-xs">{correctQ}/{totalQ} correct</p>
+          ) : (
+            <div className="bg-white/5 rounded-xl p-4 mb-4">
+              <p className="font-semibold text-white">Results are not published yet</p>
+              <p className="text-white/50 text-xs mt-1">
+                Your submission is recorded. Your score, answer breakdown and certificate become available once your
+                teacher publishes the results for this examination.
+              </p>
             </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-3 gap-3">
             <div className="bg-white/5 rounded-xl p-3 text-center">
@@ -141,8 +155,8 @@ export default function ExamComplete() {
           </div>
         </div>
 
-        {/* Certificate Section */}
-        {isEligible ? (
+        {/* Certificate Section — gated by result publication as well as eligibility */}
+        {resultsPublished ? (isEligible ? (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -175,7 +189,7 @@ export default function ExamComplete() {
               </div>
             </div>
           </div>
-        )}
+        )) : null}
 
         <button onClick={() => navigate('/student')} className="btn-secondary w-full flex items-center justify-center gap-2">
           <Home size={16} /> Return to Portal

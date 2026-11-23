@@ -153,6 +153,7 @@ describe('CSRF / Origin protection', () => {
       NODE_ENV: 'production',
       JWT_SECRET: 'a'.repeat(40),
       ALLOWED_ORIGINS: ALLOWED,
+      LAB_SUBNET_CIDRS: '10.0.0.0/16',
     });
     assert.equal(safe.cookieSecure, true);
     assert.deepEqual(safe.allowedOrigins, [ALLOWED]);
