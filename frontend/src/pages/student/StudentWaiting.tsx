@@ -84,49 +84,49 @@ export default function StudentWaiting() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
+    <div className="exam-shell flex items-center justify-center p-4">
       <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-96 h-96 bg-indigo-600/5 rounded-full blur-3xl pointer-events-none" />
 
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="card max-w-md w-full text-center relative"
+        className="exam-card max-w-md w-full text-center relative"
       >
         {/* Connection status */}
-        <div className={`absolute top-4 right-4 flex items-center gap-1.5 text-xs ${connected ? 'text-emerald-400' : 'text-red-400'}`}>
+        <div className={`absolute top-4 right-4 flex items-center gap-1.5 text-xs ${connected ? 'text-green-700' : 'text-red-600'}`}>
           {connected ? <Wifi size={12} /> : <WifiOff size={12} />}
           {connected ? 'Connected' : 'Offline'}
         </div>
 
         {/* Logo */}
-        <div className="w-16 h-16 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center mx-auto mb-6">
-          <ShieldCheck className="w-8 h-8 text-indigo-400" />
+        <div className="w-16 h-16 rounded-2xl bg-brand-50 border border-brand-200 flex items-center justify-center mx-auto mb-6">
+          <ShieldCheck className="w-8 h-8 text-brand-700" />
         </div>
 
         <h1 className="text-2xl font-bold mb-2">PROCTIFY</h1>
-        <p className="text-white/50 text-sm mb-8">Exam Portal</p>
+        <p className="text-slate-500 text-sm mb-8">Exam Portal</p>
 
         {/* Student Info */}
-        <div className="bg-white/5 rounded-xl p-4 mb-8 text-left">
+        <div className="bg-slate-50 rounded-xl p-4 mb-8 text-left">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-600/20 flex items-center justify-center">
-              <User className="w-5 h-5 text-purple-400" />
+            <div className="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center">
+              <User className="w-5 h-5 text-brand-700" />
             </div>
             <div>
-              <p className="font-semibold text-white">{user?.name}</p>
-              <p className="text-white/40 text-xs">Roll: {user?.rollNo} · System {user?.systemNo}</p>
+              <p className="font-semibold text-slate-900">{user?.name}</p>
+              <p className="text-slate-500 text-xs">Roll: {user?.rollNo} · System {user?.systemNo}</p>
             </div>
           </div>
         </div>
 
         {published.length > 0 && (
-          <div className="bg-white/5 rounded-xl p-4 mb-6 text-left">
-            <p className="text-white/40 text-xs uppercase tracking-wide mb-2">Published results</p>
+          <div className="bg-slate-50 rounded-xl p-4 mb-6 text-left">
+            <p className="text-slate-500 text-xs uppercase tracking-wide mb-2">Published results</p>
             <div className="space-y-1.5">
               {published.slice(0, 5).map((result) => (
                 <div key={result.sessionId} className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-white/80 truncate">{result.examTitle}</span>
-                  <span className="text-indigo-300 font-semibold shrink-0">{result.score} pts</span>
+                  <span className="text-slate-900/80 truncate">{result.examTitle}</span>
+                  <span className="text-brand-700 font-semibold shrink-0">{result.score} pts</span>
                 </div>
               ))}
             </div>
@@ -141,26 +141,26 @@ export default function StudentWaiting() {
               transition={{ repeat: Infinity, duration: 2 }}
               className="w-16 h-16 mx-auto mb-4"
             >
-              <Clock className="w-full h-full text-indigo-400 opacity-60" />
+              <Clock className="w-full h-full text-brand-700 opacity-60" />
             </motion.div>
             <h2 className="text-xl font-semibold mb-2">Waiting for Exam{dots}</h2>
-            <p className="text-white/40 text-sm">Your teacher will start the exam shortly.</p>
-            <p className="text-white/30 text-xs mt-2">Stay on this tab. Switching will be detected.</p>
+            <p className="text-slate-500 text-sm">Your teacher will start the exam shortly.</p>
+            <p className="text-slate-400 text-xs mt-2">Stay on this tab. Switching will be detected.</p>
           </div>
         ) : (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
           >
-            <div className="w-16 h-16 mx-auto mb-4 bg-emerald-500/20 rounded-full flex items-center justify-center">
-              <ShieldCheck className="w-8 h-8 text-emerald-400" />
+            <div className="w-16 h-16 mx-auto mb-4 bg-green-50 rounded-full flex items-center justify-center">
+              <ShieldCheck className="w-8 h-8 text-green-700" />
             </div>
-            <h2 className="text-xl font-bold text-emerald-400 mb-2">Exam Starting!</h2>
-            <p className="text-white/50 text-sm">Redirecting to exam...</p>
+            <h2 className="text-xl font-bold text-green-700 mb-2">Exam Starting!</h2>
+            <p className="text-slate-500 text-sm">Redirecting to exam...</p>
           </motion.div>
         )}
 
-        <button onClick={handleLogout} className="mt-8 text-white/30 hover:text-white/50 text-xs flex items-center gap-1.5 mx-auto transition-colors">
+        <button onClick={handleLogout} className="mt-8 text-slate-400 hover:text-slate-500 text-xs flex items-center gap-1.5 mx-auto transition-colors">
           <LogOut size={12} /> Logout
         </button>
       </motion.div>

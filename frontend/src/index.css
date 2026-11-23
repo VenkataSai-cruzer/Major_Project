@@ -171,6 +171,15 @@ select.input option:focus {
            disabled:cursor-not-allowed disabled:opacity-50;
   }
 
+  /* Light-surface form control for the student exam surfaces. */
+  .input-light {
+    @apply w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900
+           placeholder-slate-400 transition-all duration-200 ease-smooth
+           hover:border-slate-400
+           focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-500/15
+           disabled:cursor-not-allowed disabled:bg-slate-100;
+  }
+
   .label {
     @apply mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400;
   }
@@ -197,6 +206,50 @@ select.input option:focus {
 
   .violation-card {
     @apply rounded-r-xl border-l-4 border-red-500 bg-red-500/10 px-4 py-3 text-sm animate-slide-in;
+  }
+
+  /* ── Examination surface (light academic theme) ──────────────────────────
+     The student exam is deliberately light: soft cool canvas, white question
+     card, institutional blue chrome. Admin and staff consoles stay dark. */
+  .exam-shell {
+    @apply min-h-screen bg-canvas text-slate-900;
+  }
+
+  .exam-header {
+    @apply bg-brand-700 text-white;
+    box-shadow: 0 1px 0 0 rgba(15, 23, 42, 0.08), 0 10px 24px -18px rgba(30, 64, 175, 0.9);
+  }
+
+  .exam-card {
+    @apply rounded-2xl border border-slate-200 bg-white;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 16px 40px -30px rgba(15, 23, 42, 0.4);
+  }
+
+  .exam-btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-700 px-6 py-3.5 text-sm font-semibold
+           text-white transition-all duration-200 ease-smooth
+           hover:bg-brand-600 active:translate-y-px active:scale-[0.99]
+           focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2
+           disabled:pointer-events-none disabled:bg-slate-300 disabled:text-slate-500;
+  }
+
+  .exam-option {
+    @apply flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-4 text-left
+           transition-all duration-200 ease-smooth
+           hover:border-brand-300 hover:bg-brand-50/60
+           focus-visible:ring-2 focus-visible:ring-brand-500/40;
+  }
+
+  .exam-option-selected {
+    @apply border-brand-600 bg-brand-50 ring-1 ring-brand-600/25;
+  }
+
+  .exam-option-correct {
+    @apply border-green-600/60 bg-green-50;
+  }
+
+  .exam-option-wrong {
+    @apply border-red-600/50 bg-red-50;
   }
 
   /* ── Data ─────────────────────────────────────────────────────────────── */

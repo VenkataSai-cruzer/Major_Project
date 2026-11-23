@@ -61,7 +61,7 @@ export default function ExamComplete() {
 
   if (!session) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="exam-shell flex items-center justify-center">
         <div className="w-12 h-12 border-4 border-indigo-900 border-t-indigo-500 rounded-full animate-spin" />
       </div>
     );
@@ -79,7 +79,7 @@ export default function ExamComplete() {
     session.examId?.resultsPublished === true || Number(session.examId?.resultsPublished) === 1;
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6">
+    <div className="exam-shell flex items-center justify-center p-6">
       {showConfetti && <ReactConfetti recycle={false} numberOfPieces={400} gravity={0.2} />}
 
       <motion.div
@@ -94,43 +94,43 @@ export default function ExamComplete() {
             animate={{ scale: 1 }}
             transition={{ type: 'spring', stiffness: 200, delay: 0.2 }}
             className={`w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-4 ${
-              isEligible ? 'bg-indigo-600/20 border-2 border-indigo-500/50' : 'bg-red-600/20 border-2 border-red-500/50'
+              isEligible ? 'bg-brand-50 border-2 border-brand-200' : 'bg-red-50 border-2 border-red-200'
             }`}
           >
             {isEligible ? (
-              <Trophy className="w-12 h-12 text-indigo-400" />
+              <Trophy className="w-12 h-12 text-brand-700" />
             ) : (
-              <AlertTriangle className="w-12 h-12 text-red-400" />
+              <AlertTriangle className="w-12 h-12 text-red-600" />
             )}
           </motion.div>
 
-          <h1 className="text-3xl font-bold text-white">
+          <h1 className="text-3xl font-bold text-slate-900">
             {isEligible ? 'Exam Complete!' : 'Under Review'}
           </h1>
-          <p className="text-white/50 mt-2 text-sm">
+          <p className="text-slate-500 mt-2 text-sm">
             {session.examId?.title}
           </p>
         </div>
 
         {/* Stats */}
-        <div className="card mb-6">
+        <div className="exam-card mb-6">
           {resultsPublished ? (
             <div className="grid grid-cols-2 gap-4 mb-4">
-              <div className="bg-white/5 rounded-xl p-4 text-center">
-                <p className="text-4xl font-bold text-indigo-400">{session.score}</p>
-                <p className="text-white/40 text-xs mt-1">Total Score</p>
-                <p className="text-white/20 text-xs">of {maxPossible} possible</p>
+              <div className="bg-slate-50 rounded-xl p-4 text-center">
+                <p className="text-4xl font-bold text-brand-700">{session.score}</p>
+                <p className="text-slate-500 text-xs mt-1">Total Score</p>
+                <p className="text-slate-400 text-xs">of {maxPossible} possible</p>
               </div>
-              <div className="bg-white/5 rounded-xl p-4 text-center">
-                <p className="text-4xl font-bold text-purple-400">{accuracy}%</p>
-                <p className="text-white/40 text-xs mt-1">Accuracy</p>
-                <p className="text-white/20 text-xs">{correctQ}/{totalQ} correct</p>
+              <div className="bg-slate-50 rounded-xl p-4 text-center">
+                <p className="text-4xl font-bold text-brand-700">{accuracy}%</p>
+                <p className="text-slate-500 text-xs mt-1">Accuracy</p>
+                <p className="text-slate-400 text-xs">{correctQ}/{totalQ} correct</p>
               </div>
             </div>
           ) : (
-            <div className="bg-white/5 rounded-xl p-4 mb-4">
-              <p className="font-semibold text-white">Results are not published yet</p>
-              <p className="text-white/50 text-xs mt-1">
+            <div className="bg-slate-50 rounded-xl p-4 mb-4">
+              <p className="font-semibold text-slate-900">Results are not published yet</p>
+              <p className="text-slate-500 text-xs mt-1">
                 Your submission is recorded. Your score, answer breakdown and certificate become available once your
                 teacher publishes the results for this examination.
               </p>
@@ -138,19 +138,19 @@ export default function ExamComplete() {
           )}
 
           <div className="grid grid-cols-3 gap-3">
-            <div className="bg-white/5 rounded-xl p-3 text-center">
+            <div className="bg-slate-50 rounded-xl p-3 text-center">
               <DifficultyBadge level={session.currentLevel} />
-              <p className="text-white/40 text-xs mt-2">Level Reached</p>
+              <p className="text-slate-500 text-xs mt-2">Level Reached</p>
             </div>
-            <div className="bg-white/5 rounded-xl p-3 text-center">
-              <p className={`text-xl font-bold ${session.violationCount === 0 ? 'text-emerald-400' : session.violationCount <= 2 ? 'text-amber-400' : 'text-red-400'}`}>
+            <div className="bg-slate-50 rounded-xl p-3 text-center">
+              <p className={`text-xl font-bold ${session.violationCount === 0 ? 'text-green-700' : session.violationCount <= 2 ? 'text-amber-400' : 'text-red-600'}`}>
                 {session.violationCount}
               </p>
-              <p className="text-white/40 text-xs mt-1">Violations</p>
+              <p className="text-slate-500 text-xs mt-1">Violations</p>
             </div>
-            <div className="bg-white/5 rounded-xl p-3 text-center">
-              <p className="text-xl font-bold text-white">{timeTaken}m</p>
-              <p className="text-white/40 text-xs mt-1">Time Taken</p>
+            <div className="bg-slate-50 rounded-xl p-3 text-center">
+              <p className="text-xl font-bold text-slate-900">{timeTaken}m</p>
+              <p className="text-slate-500 text-xs mt-1">Time Taken</p>
             </div>
           </div>
         </div>
@@ -161,13 +161,13 @@ export default function ExamComplete() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.5 }}
-            className="card mb-4 border-indigo-500/30 bg-indigo-500/5"
+            className="exam-card mb-4 border-brand-200 bg-brand-50"
           >
             <div className="flex items-center gap-3 mb-3">
-              <ShieldCheck className="text-indigo-400" size={20} />
+              <ShieldCheck className="text-brand-700" size={20} />
               <div>
-                <p className="font-semibold text-white">Certificate Available</p>
-                <p className="text-white/40 text-xs">You completed the exam within integrity limits</p>
+                <p className="font-semibold text-slate-900">Certificate Available</p>
+                <p className="text-slate-500 text-xs">You completed the exam within integrity limits</p>
               </div>
             </div>
             <button
@@ -180,18 +180,18 @@ export default function ExamComplete() {
             </button>
           </motion.div>
         ) : (
-          <div className="card mb-4 border-red-500/30 bg-red-500/5">
+          <div className="exam-card mb-4 border-red-200 bg-red-500/5">
             <div className="flex items-center gap-3">
-              <AlertTriangle className="text-red-400 flex-shrink-0" size={20} />
+              <AlertTriangle className="text-red-600 flex-shrink-0" size={20} />
               <div>
                 <p className="font-semibold text-red-300">Certificate Not Issued</p>
-                <p className="text-white/40 text-xs">Violation threshold exceeded. Your exam is under review.</p>
+                <p className="text-slate-500 text-xs">Violation threshold exceeded. Your exam is under review.</p>
               </div>
             </div>
           </div>
         )) : null}
 
-        <button onClick={() => navigate('/student')} className="btn-secondary w-full flex items-center justify-center gap-2">
+        <button onClick={() => navigate('/student')} className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50">
           <Home size={16} /> Return to Portal
         </button>
       </motion.div>

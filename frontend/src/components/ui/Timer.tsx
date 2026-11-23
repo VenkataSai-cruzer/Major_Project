@@ -6,9 +6,11 @@ interface TimerProps {
   seconds: number;
   onExpire?: () => void;
   className?: string;
+  /** 'dark' for the operations consoles, 'light' for the exam header. */
+  tone?: 'dark' | 'light';
 }
 
-export default function Timer({ seconds, onExpire, className }: TimerProps) {
+export default function Timer({ seconds, onExpire, className, tone = 'dark' }: TimerProps) {
   const [remaining, setRemaining] = useState(seconds);
 
   useEffect(() => {
@@ -30,17 +32,37 @@ export default function Timer({ seconds, onExpire, className }: TimerProps) {
   const isUrgent = remaining < 300; // last 5 min
   const isCritical = remaining < 60;
 
+  const palette =
+    tone === 'light'
+      ? clsx(
+          isCritical
+            ? 'border-red-200 bg-red-50 text-red-700 animate-pulse'
+            : isUrgent
+              ? 'border-amber-200 bg-amber-50 text-amber-700'
+              : 'border-white/25 bg-white/10 text-white'
+        )
+      : clsx(
+          isCritical
+            ? 'text-red-400 border-red-500/50 bg-red-500/10 animate-pulse'
+            : isUrgent
+              ? 'text-amber-400 border-amber-500/50 bg-amber-500/10'
+              : 'text-indigo-300 border-indigo-500/30 bg-indigo-500/10'
+        );
+
   return (
-    <div className={clsx(
-      'flex items-center gap-2 font-mono font-bold text-xl px-4 py-2 rounded-xl border transition-all',
-      isCritical ? 'text-red-400 border-red-500/50 bg-red-500/10 animate-pulse' :
-      isUrgent ? 'text-amber-400 border-amber-500/50 bg-amber-500/10' :
-      'text-indigo-300 border-indigo-500/30 bg-indigo-500/10',
-      className
-    )}>
-      <Clock size={18} className={isCritical ? 'animate-spin' : ''} />
+    <div
+      className={clsx(
+        'flex items-center gap-2 rounded-xl border px-3 py-1.5 font-mono text-base font-bold tabular-nums transition-all',
+        palette,
+        className
+      )}
+      aria-label="Time remaining"
+    >
+      <Clock size={16} className={isCritical ? 'animate-spin' : ''} />
       {h > 0 && <span>{String(h).padStart(2, '0')}:</span>}
-      <span>{String(m).padStart(2, '0')}:{String(s).padStart(2, '0')}</span>
+      <span>
+        {String(m).padStart(2, '0')}:{String(s).padStart(2, '0')}
+      </span>
     </div>
   );
 }

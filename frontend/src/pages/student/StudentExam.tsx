@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShieldCheck, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSocket } from '../../lib/socket';
 import api from '../../lib/api';
@@ -50,6 +50,11 @@ export default function StudentExam() {
   const [violationCount, setViolationCount] = useState(0);
   const [instructions, setInstructions] = useState('');
   const [showInstructions, setShowInstructions] = useState(true);
+  // Auto-save feedback: students must see that an answer is safely on the server.
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [nowTick, setNowTick] = useState(Date.now());
+  const [violationThreshold, setViolationThreshold] = useState(3);
 
   const questionStartTime = useRef(Date.now());
   const heartbeatInterval = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -180,6 +185,8 @@ export default function StudentExam() {
     });
 
     socket.on('exam:answer_result', (data: AnswerResult) => {
+      setSaving(false);
+      setSavedAt(Date.now());
       setResult(data);
       setAnswered(true);
       if (data.newLevel !== currentLevel) {
@@ -254,14 +261,29 @@ export default function StudentExam() {
     api
       .get(`/exam/session/${sessionId}`)
       .then((res) => {
+        const threshold = Number(res.data?.examId?.violationThreshold);
+        if (Number.isFinite(threshold) && threshold > 0) setViolationThreshold(threshold);
         const text = res.data?.examId?.instructions;
         if (typeof text === 'string' && text.trim()) setInstructions(text.trim());
       })
       .catch(() => {});
   }, [sessionId]);
 
+  // Ticks the "Saved n s ago" label without re-rendering the question.
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const savedLabel = saving
+    ? 'Saving…'
+    : savedAt
+      ? `Saved ${Math.max(0, Math.round((nowTick - savedAt) / 1000))}s ago`
+      : 'Answers save automatically';
+
   const handleSubmitAnswer = () => {
     if (selected === null || answered) return;
+    setSaving(true);
     const socket = getSocket();
     const timeTaken = Math.floor((Date.now() - questionStartTime.current) / 1000);
     socket.emit(SOCKET_EVENTS.ANSWER_SUBMIT, {
@@ -272,67 +294,95 @@ export default function StudentExam() {
     });
   };
 
-  const levelColors: Record<string, string> = {
-    easy: 'from-emerald-900/30 to-emerald-800/10',
-    medium: 'from-amber-900/30 to-amber-800/10',
-    hard: 'from-red-900/30 to-red-800/10',
-  };
-
   return (
-    <div className={`min-h-screen flex flex-col no-select bg-gradient-to-br ${levelColors[currentLevel]} transition-all duration-700`}>
+    <div className="exam-shell flex flex-col no-select">
       {/* Overlays */}
       <AnimatePresence>
         {showLevelUp && <LevelUpOverlay from={prevLevel} to={currentLevel} />}
-        {violationWarning && <ViolationWarning type={violationWarning} count={violationCount} />}
+        {violationWarning && (
+          <ViolationWarning
+            type={violationWarning}
+            count={violationCount}
+            threshold={violationThreshold}
+          />
+        )}
         {paused && (
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }}
             className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center backdrop-blur-sm"
           >
-            <div className="text-center">
-              <div className="text-6xl mb-4">⏸️</div>
-              <h2 className="text-3xl font-bold text-white">Exam Paused</h2>
-              <p className="text-white/50 mt-2">Waiting for teacher to resume...</p>
+            <div className="exam-card px-10 py-8 text-center">
+              <div className="mb-3 text-5xl">⏸️</div>
+              <h2 className="text-2xl font-semibold text-slate-900">Exam paused</h2>
+              <p className="mt-2 text-sm text-slate-500">Waiting for your invigilator to resume…</p>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.07] bg-navy-950/70 px-6 py-3 backdrop-blur-xl">
-        <div className="flex items-center gap-3">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-400/25 bg-indigo-500/15">
-            <ShieldCheck size={16} className="text-indigo-300" />
-          </span>
-          <span className="text-sm font-semibold tracking-tight text-white">PROCTIFY</span>
-          <span className="text-white/20">·</span>
-          <DifficultyBadge level={currentLevel} />
-        </div>
-        <div className="flex items-center gap-4">
-          <div className="text-white/60 text-sm">
-            Q{questionCount} · <span className="text-white font-semibold">{score} pts</span>
-          </div>
-          {violationCount > 0 && (
-            <div className="flex items-center gap-1.5 bg-red-500/15 border border-red-500/30 rounded-full px-3 py-1 text-xs text-red-400">
-              <AlertTriangle size={11} />
-              {violationCount} violation{violationCount !== 1 ? 's' : ''}
+      <header className="exam-header sticky top-0 z-30 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 ring-1 ring-white/25">
+              <ShieldCheck size={16} className="text-white" />
+            </span>
+            <div className="leading-tight">
+              <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-white/70">PROCTIFY</p>
+              <p className="text-sm font-semibold text-white">Examination</p>
             </div>
-          )}
-          <Timer seconds={timeRemaining} onExpire={() => navigate(`/student/complete/${sessionId}`)} />
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span
+              className="hidden items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/80 sm:flex"
+              aria-live="polite"
+            >
+              <CheckCircle2 size={12} className={saving ? 'animate-pulse text-white' : 'text-green-300'} />
+              {savedLabel}
+            </span>
+            <Timer
+              tone="light"
+              seconds={timeRemaining}
+              onExpire={() => navigate(`/student/complete/${sessionId}`)}
+            />
+          </div>
         </div>
       </header>
 
+      <div className="border-b border-slate-200 bg-white/80">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-2 text-xs text-slate-500 sm:px-6">
+          <div className="flex items-center gap-2">
+            <DifficultyBadge level={currentLevel} />
+            <span className="text-slate-300">·</span>
+            <span>Question {questionCount}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="font-semibold text-slate-700">{score} pts</span>
+            {violationCount > 0 && (
+              <span
+                className={`flex items-center gap-1 font-medium ${
+                  violationCount >= violationThreshold ? 'text-red-600' : 'text-amber-600'
+                }`}
+              >
+                <AlertTriangle size={11} />
+                {violationCount} warning{violationCount === 1 ? '' : 's'}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
       {instructions && showInstructions && (
         <div className="px-6 pt-4">
-          <div className="max-w-3xl mx-auto card border-indigo-500/30 bg-indigo-500/5 py-4">
+          <div className="exam-card mx-auto max-w-3xl border-brand-200 bg-brand-50/70 py-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-semibold text-indigo-200 text-sm">Examination instructions</p>
-                <p className="text-white/60 text-sm mt-1 whitespace-pre-line">{instructions}</p>
+                <p className="text-sm font-semibold text-brand-800">Examination instructions</p>
+                <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{instructions}</p>
               </div>
               <button
                 onClick={() => setShowInstructions(false)}
-                className="text-white/40 hover:text-white text-xs shrink-0"
+                className="shrink-0 text-xs text-slate-500 transition-colors hover:text-slate-800"
               >
                 Dismiss
               </button>
@@ -352,11 +402,13 @@ export default function StudentExam() {
             className="w-full max-w-2xl"
           >
             {/* Topic */}
-            <p className="text-white/30 text-sm mb-2 text-center">{question.topic}</p>
+            <p className="mb-2 text-center text-xs font-medium uppercase tracking-[0.12em] text-slate-400">
+              {question.topic}
+            </p>
 
             {/* Question */}
-                        <div className="card mb-6 text-center">
-              <p className="text-xl font-medium leading-relaxed text-white">{question.text}</p>
+                        <div className="exam-card mb-6 px-6 py-7 text-center">
+              <p className="text-xl font-medium leading-relaxed text-slate-900">{question.text}</p>
               <p className="mt-4 text-[11px] uppercase tracking-[0.14em] text-slate-500">
                 {question.points} points
               </p>
@@ -365,17 +417,13 @@ export default function StudentExam() {
             {/* Options */}
             <div className="grid grid-cols-1 gap-3 mb-6">
               {question.options.map((opt, i) => {
-                let optStyle =
-                  'border-white/[0.10] bg-white/[0.035] hover:border-indigo-400/45 hover:bg-indigo-500/[0.08]';
-                if (selected === i && !answered)
-                  optStyle =
-                    'border-indigo-400/70 bg-indigo-500/15 shadow-[0_0_0_1px_rgba(129,140,248,0.35),0_12px_30px_-18px_rgba(99,102,241,0.9)]';
+                let optStyle = 'exam-option';
+                if (selected === i && !answered) optStyle = 'exam-option exam-option-selected';
                 if (answered) {
-                  if (i === result?.correctOption)
-                    optStyle = 'border-emerald-400/60 bg-emerald-500/12 text-emerald-100';
+                  if (i === result?.correctOption) optStyle = 'exam-option exam-option-correct';
                   else if (i === selected && i !== result?.correctOption)
-                    optStyle = 'border-red-400/60 bg-red-500/12 text-red-100';
-                  else optStyle = 'border-white/[0.04] opacity-45';
+                    optStyle = 'exam-option exam-option-wrong';
+                  else optStyle = 'exam-option opacity-50';
                 }
 
                 return (
@@ -384,13 +432,13 @@ export default function StudentExam() {
                     whileHover={!answered ? { scale: 1.01 } : {}}
                     whileTap={!answered ? { scale: 0.99 } : {}}
                     onClick={() => !answered && setSelected(i)}
-                    className={`flex w-full items-center gap-4 rounded-xl border p-4 text-left transition-all duration-200 ease-smooth ${optStyle}`}
+                    className={optStyle}
                     disabled={answered}
                   >
-                    <span className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center text-sm font-bold flex-shrink-0">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-sm font-bold text-slate-600">
                       {['A', 'B', 'C', 'D'][i]}
                     </span>
-                    <span className="text-white">{opt}</span>
+                    <span className="text-slate-800">{opt}</span>
                   </motion.button>
                 );
               })}
@@ -402,7 +450,7 @@ export default function StudentExam() {
                 <motion.div
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
-                  className="bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-4 mb-4 text-sm text-indigo-200"
+                  className="mb-4 rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900"
                 >
                   <span className="font-semibold">Explanation: </span>{result.explanation}
                 </motion.div>
@@ -414,12 +462,12 @@ export default function StudentExam() {
               <button
                 onClick={handleSubmitAnswer}
                 disabled={selected === null}
-                className="btn-primary w-full text-lg py-4"
+                className="exam-btn w-full text-base"
               >
-                Submit Answer
+                Save &amp; Next
               </button>
             ) : (
-              <div className={`text-center py-3 rounded-xl font-semibold ${result?.isCorrect ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
+              <div className={`rounded-xl py-3 text-center font-semibold ${result?.isCorrect ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
                 {result?.isCorrect
                   ? `✓ Correct! +${result.pointsEarned} points`
                   : result && result.pointsEarned < 0
@@ -429,15 +477,15 @@ export default function StudentExam() {
             )}
           </motion.div>
         ) : (
-          <div className="text-center text-white/30">
-            <div className="w-16 h-16 border-4 border-indigo-900 border-t-indigo-500 rounded-full animate-spin mx-auto mb-4" />
-            <p>Loading question...</p>
+          <div className="text-center text-slate-400">
+            <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-brand-700" />
+            <p className="text-sm">Loading question…</p>
           </div>
         )}
       </main>
 
       {/* Level progress bar */}
-      <div className="h-1 bg-white/5 flex">
+      <div className="flex h-1 bg-slate-200">
         <motion.div
           className={`h-full transition-colors ${currentLevel === 'easy' ? 'bg-emerald-500' : currentLevel === 'medium' ? 'bg-amber-500' : 'bg-red-500'}`}
           style={{ width: `${currentLevel === 'easy' ? 33 : currentLevel === 'medium' ? 66 : 100}%` }}
