@@ -123,13 +123,13 @@ export default function ExamSetup() {
           </div>
           <div className="flex items-center gap-3">
             <button
-              onClick={() => navigate(`/staff/exam/${examId}/results`)}
+              onClick={() => navigate(`/teacher/exam/${examId}/results`)}
               className="btn-secondary flex items-center gap-2"
             >
               <BarChart3 size={16} /> Results
             </button>
             <button
-              onClick={() => navigate(`/staff/exam/${examId}/candidates`)}
+              onClick={() => navigate(`/teacher/exam/${examId}/candidates`)}
               className="btn-secondary flex items-center gap-2"
             >
               <Users size={16} /> Candidates

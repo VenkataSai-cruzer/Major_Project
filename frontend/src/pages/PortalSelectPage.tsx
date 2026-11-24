@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Shield, UserCog, GraduationCap, ArrowRight, ShieldCheck } from 'lucide-react';
 
@@ -14,8 +13,8 @@ const portals = [
     action: 'Administrator sign in',
   },
   {
-    to: '/staff/login',
-    label: 'Staff portal',
+    to: '/teacher/login',
+    label: 'Teacher portal',
     description: 'Exam authoring, candidate eligibility, live supervision and results.',
     icon: UserCog,
     tone: 'text-indigo-300',
@@ -71,8 +70,8 @@ export default function PortalSelectPage() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, delay: 0.08 * index, ease: [0.22, 1, 0.36, 1] }}
               >
-                <Link
-                  to={portal.to}
+                <a
+                  href={portal.to}
                   className={`card card-interactive group flex h-full flex-col ${portal.glow}`}
                 >
                   <div
@@ -91,7 +90,7 @@ export default function PortalSelectPage() {
                       className="transition-transform duration-300 ease-smooth group-hover:translate-x-1"
                     />
                   </span>
-                </Link>
+                </a>
               </motion.div>
             );
           })}

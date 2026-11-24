@@ -49,13 +49,13 @@ export default function StaffLoginPage() {
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 mb-4">
             <UserCog className="w-8 h-8 text-indigo-400" />
           </div>
-          <h1 className="text-3xl font-bold text-white">PROCTIFY Staff</h1>
-          <p className="text-white/45 mt-2 text-sm">Teaching and examination supervision portal</p>
+          <h1 className="text-3xl font-bold text-white">PROCTIFY Teacher</h1>
+          <p className="text-white/45 mt-2 text-sm">Examination hosting and supervision portal</p>
         </motion.div>
 
         <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="card border-indigo-500/20">
           <div className="mb-6">
-            <h2 className="font-semibold text-lg text-white">Staff sign in</h2>
+            <h2 className="font-semibold text-lg text-white">Teacher sign in</h2>
             <p className="text-white/40 text-sm mt-1">Exam creation, candidate management and live supervision. Teacher accounts only.</p>
           </div>
 
@@ -86,15 +86,15 @@ export default function StaffLoginPage() {
               />
             </div>
             <button type="submit" className="btn-primary w-full" disabled={loading}>
-              {loading ? 'Signing in...' : 'Sign in to Staff Portal'}
+              {loading ? 'Signing in...' : 'Sign in to Teacher Portal'}
             </button>
           </form>
 
           <div className="mt-5 pt-4 border-t border-white/10 text-xs text-white/35 space-y-2">
             <p>Administrator and student accounts cannot sign in here.</p>
-            <button onClick={() => navigate('/login')} className="text-indigo-300/80 hover:text-indigo-200 inline-flex items-center gap-1">
+            <a href="/login" className="text-indigo-300/80 hover:text-indigo-200 inline-flex items-center gap-1">
               Choose a different portal <ArrowRight size={12} />
-            </button>
+            </a>
           </div>
         </motion.div>
       </div>

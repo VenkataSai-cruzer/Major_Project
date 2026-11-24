@@ -120,7 +120,7 @@ export default function AccountSettingsPage() {
             <button
               onClick={async () => {
                 await logout();
-                navigate('/login');
+                window.location.assign('/login');
               }}
               className="btn-secondary text-sm py-2"
             >

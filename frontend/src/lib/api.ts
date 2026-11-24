@@ -30,6 +30,7 @@ export async function refreshSession(): Promise<boolean> {
 const PUBLIC_PATHS = [
   '/login',
   '/admin/login',
+  '/teacher/login',
   '/staff/login',
   '/student/login',
   '/register',
@@ -40,7 +41,7 @@ const PUBLIC_PATHS = [
 function loginPathForCurrentPortal(): string {
   const path = window.location.pathname;
   if (path.startsWith('/admin')) return '/admin/login';
-  if (path.startsWith('/teacher') || path.startsWith('/staff') || path.startsWith('/projector')) return '/staff/login';
+  if (path.startsWith('/teacher') || path.startsWith('/staff') || path.startsWith('/projector')) return '/teacher/login';
   if (path.startsWith('/student')) return '/student/login';
   return '/login';
 }

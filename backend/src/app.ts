@@ -119,6 +119,16 @@ export function createApp(): express.Express {
   // access. When the build is absent (development uses the Vite server) nothing
   // is mounted here and behaviour is unchanged.
   const clientDist = path.join(__dirname, '../../frontend/dist');
+
+  // Three application shells are built from one codebase and share this server
+  // and its database: the administrator app, the teacher app and the candidate
+  // app. The URL prefix decides which shell is delivered.
+  const shellFor = (routePath: string): string => {
+    if (/^\/admin(\/|$)/.test(routePath)) return 'admin.html';
+    if (/^\/(teacher|staff|projector)(\/|$)/.test(routePath)) return 'teacher.html';
+    return 'index.html';
+  };
+
   if (fs.existsSync(path.join(clientDist, 'index.html'))) {
     app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
     app.get('*', (req: Request, res: Response, next: NextFunction) => {
@@ -131,7 +141,8 @@ export function createApp(): express.Express {
         next();
         return;
       }
-      res.sendFile(path.join(clientDist, 'index.html'));
+      const shell = path.join(clientDist, shellFor(req.path));
+      res.sendFile(fs.existsSync(shell) ? shell : path.join(clientDist, 'index.html'));
     });
   }
 

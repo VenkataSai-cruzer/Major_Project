@@ -183,12 +183,12 @@ export default function ExamCandidates() {
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh
           </button>
           <button
-            onClick={() => navigate(`/staff/exam/${examId}`)}
+            onClick={() => navigate(`/teacher/exam/${examId}`)}
             className="btn-secondary flex items-center gap-2 text-sm py-2"
           >
             <ArrowLeft size={15} /> Questions
           </button>
-          <button onClick={() => navigate('/staff')} className="btn-secondary text-sm py-2">
+          <button onClick={() => navigate('/teacher')} className="btn-secondary text-sm py-2">
             Dashboard
           </button>
         </div>

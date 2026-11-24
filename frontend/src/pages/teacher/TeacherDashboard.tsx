@@ -168,7 +168,7 @@ export default function TeacherDashboard() {
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login');
+    window.location.assign('/teacher/login');
   };
 
   const studentList = Array.from(students.values()).sort((a, b) => a.systemNo - b.systemNo);
@@ -201,7 +201,7 @@ export default function TeacherDashboard() {
           <button onClick={() => setShowCreateExam(true)} className="btn-primary flex items-center gap-2 text-sm py-2">
             <Plus size={15} /> New Exam
           </button>
-          <button onClick={() => navigate('/account/settings')} className="btn-secondary flex items-center gap-2 text-sm py-2">
+          <button onClick={() => navigate('/teacher/account')} className="btn-secondary flex items-center gap-2 text-sm py-2">
             <Settings size={15} /> Account
           </button>
           <button onClick={handleLogout} className="btn-secondary flex items-center gap-2 text-sm py-2">
@@ -277,7 +277,7 @@ export default function TeacherDashboard() {
                 <>
                   <button
                     onClick={() =>
-                      navigate(`/staff/exam/${(activeExam as any)._id || (activeExam as any).id}/candidates`)
+                      navigate(`/teacher/exam/${(activeExam as any)._id || (activeExam as any).id}/candidates`)
                     }
                     className="btn-secondary text-sm py-2.5 flex items-center gap-1.5"
                   >
@@ -285,7 +285,7 @@ export default function TeacherDashboard() {
                   </button>
                   <button
                     onClick={() =>
-                      navigate(`/staff/exam/${(activeExam as any)._id || (activeExam as any).id}/results`)
+                      navigate(`/teacher/exam/${(activeExam as any)._id || (activeExam as any).id}/results`)
                     }
                     className="btn-secondary text-sm py-2.5 flex items-center gap-1.5"
                   >

@@ -6,15 +6,15 @@ This is the practical guide: how to get the application onto a machine, how to r
 
 ## 1. What you are installing
 
-One application, three portals, one process:
+Two separate applications plus the candidate portal, all served by one process and one database:
 
-| Portal | URL | Who |
+| Application | URL | Who |
 |---|---|---|
-| Admin | `/admin` | Institution administrator (only role that can approve accounts and see infrastructure) |
-| Staff | `/staff` | Teacher / invigilator (exam authoring, candidates, live supervision, results) |
-| Student | `/student` | Candidate sitting the examination |
+| Admin app | `/admin` | Institution administrator (only role that can approve accounts and see infrastructure) |
+| Teacher app | `/teacher` | Teacher / invigilator (exam authoring, candidates, live supervision, results) |
+| Candidate portal | `/login`, `/student` | Student sitting the examination |
 
-It is a Node.js + Express + Socket.IO backend with a React frontend and a **SQLite database file**. There is no separate database server, no message broker, no cloud dependency.
+Admin and teacher are separate frontend builds (`admin.html`, `teacher.html`) with their own sign-in pages. They share the same Express API, the same Socket.IO server and the same **SQLite database file** — a teacher creates an exam in the teacher app and candidates immediately see it from the candidate portal. There is no separate database server, no message broker, no cloud dependency.
 
 ---
 
@@ -80,6 +80,8 @@ http://<ip-of-the-hosting-machine>:4000
 ```
 
 e.g. `http://192.168.1.50:4000`. No web server, no reverse proxy and no internet connection are required.
+
+The teacher installs and runs this on the laboratory server, then signs in at `http://<ip-of-the-hosting-machine>:4000/teacher` to create the exam. Every lab machine opens the same address, signs in at `/login`, and sits the examination in the single-window candidate app. There is nothing else to install per machine.
 
 To keep it running after you log out of the machine, run it as a service (Windows: Task Scheduler "at startup"; Linux: `systemd` unit with `WorkingDirectory` set to the project and `ExecStart=/usr/bin/npm run start:lab`).
 
@@ -154,7 +156,7 @@ For a real exam, put the host behind HTTPS. With plain HTTP in a lab this is acc
 ## 8. Running an examination — the actual sequence
 
 1. **Admin** — sign in at `/admin`; create teacher accounts and approve student registrations (or bulk-import a roster by CSV).
-2. **Teacher** — sign in at `/staff` from a lab machine.
+2. **Teacher** — open the teacher application at `/teacher` from a lab machine (or on the hosting machine itself) and sign in.
 3. **Teacher** — create the exam: duration, total marks, schedule, instructions, negative marking, and pick questions (manual or PDF → generated).
 4. **Teacher** — assign candidates (whole department, or a system-number range, or individually) and set the assigned teacher. An exam without eligibility rows grants nobody access.
 5. **Students** — arrive in the lab, open the portal URL, sign in, and wait. Phones/tablets are refused; a second window is reported.

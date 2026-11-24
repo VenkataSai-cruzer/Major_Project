@@ -231,13 +231,13 @@ export default function AdminDashboard() {
           >
             <Network size={15} /> Infrastructure
           </button>
-          <button onClick={() => navigate('/account/settings')} className="btn-secondary flex items-center gap-2 text-sm py-2">
+          <button onClick={() => navigate('/admin/account')} className="btn-secondary flex items-center gap-2 text-sm py-2">
             <Settings size={15} /> Account
           </button>
           <button
             onClick={async () => {
               await logout();
-              navigate('/login');
+              window.location.assign('/admin/login');
             }}
             className="btn-secondary flex items-center gap-2 text-sm py-2"
           >

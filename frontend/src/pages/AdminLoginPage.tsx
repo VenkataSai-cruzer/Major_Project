@@ -92,9 +92,9 @@ export default function AdminLoginPage() {
 
           <div className="mt-5 pt-4 border-t border-white/10 text-xs text-white/35 space-y-2">
             <p>No public registration. Staff and student accounts cannot sign in here.</p>
-            <button onClick={() => navigate('/login')} className="text-amber-300/80 hover:text-amber-200 inline-flex items-center gap-1">
+            <a href="/login" className="text-amber-300/80 hover:text-amber-200 inline-flex items-center gap-1">
               Choose a different portal <ArrowRight size={12} />
-            </button>
+            </a>
           </div>
         </motion.div>
       </div>
