@@ -56,19 +56,33 @@ export default function StudentWaiting() {
     };
   }, [navigate]);
 
+  // Waiting only waits: a session/timer is created after teacher Start (or
+  // when the scheduled window opens), never just because this page loaded.
+  // Poll so a missed socket event or schedule opening still lets us in.
   useEffect(() => {
-    api.get('/exam/active/current').then(async (res) => {
-      if (res.data) {
-        try {
-          const sessionRes = await api.post(`/exam/${res.data._id || res.data.id}/session/start`);
-          const sid = sessionRes.data._id || sessionRes.data.id;
-          setSessionId(sid);
-          const socket = getSocket();
-          socket.emit(SOCKET_EVENTS.STUDENT_JOIN, { sessionId: sid });
-          navigate(`/student/exam/${sid}`);
-        } catch { /* session may already exist */ }
-      }
-    }).catch(() => {});
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const res = await api.get('/exam/active/current');
+        if (cancelled || !res.data) return;
+        const scheduleOpen =
+          !!res.data.scheduledStartAt && Date.parse(res.data.scheduledStartAt) <= Date.now();
+        if (!res.data.startedAt && !scheduleOpen) return;
+        const sessionRes = await api.post(`/exam/${res.data._id || res.data.id}/session/start`);
+        if (cancelled) return;
+        const sid = sessionRes.data._id || sessionRes.data.id;
+        setSessionId(sid);
+        const socket = getSocket();
+        socket.emit(SOCKET_EVENTS.STUDENT_JOIN, { sessionId: sid });
+        navigate(`/student/exam/${sid}`);
+      } catch { /* not started yet, or session already handled */ }
+    };
+    check();
+    const interval = setInterval(check, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [navigate]);
 
   useEffect(() => {

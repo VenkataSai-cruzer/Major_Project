@@ -25,7 +25,8 @@ interface Question {
 interface AnswerResult {
   isCorrect: boolean;
   pointsEarned: number;
-  correctOption: number;
+  revealAnswers?: boolean;
+  correctOption?: number;
   explanation?: string;
   newLevel: 'easy' | 'medium' | 'hard';
   newScore: number;
@@ -65,9 +66,9 @@ export default function StudentExam() {
     // type and optional details are sent from the client.
     const socket = getSocket();
     socket.emit(SOCKET_EVENTS.VIOLATION, { violationType, details });
-    setViolationCount((c) => c + 1);
-    setViolationWarning(violationType.replace(/_/g, ' '));
-    setTimeout(() => setViolationWarning(null), 4000);
+    // Count and warning come from the server (exam:violation_count): one
+    // incident may fire several browser events but counts once, and the
+    // count must survive refresh instead of restarting at zero.
   }, []);
 
   useEffect(() => {
@@ -215,6 +216,17 @@ export default function StudentExam() {
       navigate(`/student/complete/${sessionId}`);
     });
 
+    socket.on(
+      'exam:violation_count',
+      (data: { violationCount?: number; counted?: boolean; violationType?: string }) => {
+        if (typeof data?.violationCount === 'number') setViolationCount(data.violationCount);
+        if (data?.counted && data.violationType) {
+          setViolationWarning(data.violationType.replace(/_/g, ' '));
+          setTimeout(() => setViolationWarning(null), 4000);
+        }
+      }
+    );
+
     socket.on('exam:warning', (data: { message: string }) => {
       toast.error(data.message, { duration: 6000 });
     });
@@ -258,6 +270,7 @@ export default function StudentExam() {
       socket.off(SOCKET_EVENTS.EXAM_RESUME);
       socket.off(SOCKET_EVENTS.EXAM_FORCE_SUBMIT);
       socket.off('exam:warning');
+      socket.off('exam:violation_count');
       socket.off('answer:error');
       socket.off('session:error');
       socket.off(SOCKET_EVENTS.TIME_UPDATE);
@@ -271,6 +284,9 @@ export default function StudentExam() {
     api
       .get(`/exam/session/${sessionId}`)
       .then((res) => {
+        if (typeof res.data?.violationCount === 'number') {
+          setViolationCount(res.data.violationCount);
+        }
         const threshold = Number(res.data?.examId?.violationThreshold);
         if (Number.isFinite(threshold) && threshold > 0) setViolationThreshold(threshold);
         const text = res.data?.examId?.instructions;
@@ -429,11 +445,13 @@ export default function StudentExam() {
               {question.options.map((opt, i) => {
                 let optStyle = 'exam-option';
                 if (selected === i && !answered) optStyle = 'exam-option exam-option-selected';
-                if (answered) {
+                if (answered && result?.revealAnswers) {
                   if (i === result?.correctOption) optStyle = 'exam-option exam-option-correct';
                   else if (i === selected && i !== result?.correctOption)
                     optStyle = 'exam-option exam-option-wrong';
                   else optStyle = 'exam-option opacity-50';
+                } else if (answered && i === selected) {
+                  optStyle = 'exam-option exam-option-selected';
                 }
 
                 return (
@@ -477,13 +495,19 @@ export default function StudentExam() {
                 Save &amp; Next
               </button>
             ) : (
-              <div className={`rounded-xl py-3 text-center font-semibold ${result?.isCorrect ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
-                {result?.isCorrect
-                  ? `✓ Correct! +${result.pointsEarned} points`
-                  : result && result.pointsEarned < 0
-                    ? `✗ Incorrect. ${result.pointsEarned} points (negative marking)`
-                    : '✗ Incorrect. Next question loading...'}
-              </div>
+              result?.revealAnswers ? (
+                <div className={`rounded-xl py-3 text-center font-semibold ${result?.isCorrect ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
+                  {result?.isCorrect
+                    ? `✓ Correct! +${result.pointsEarned} points`
+                    : result && result.pointsEarned < 0
+                      ? `✗ Incorrect. ${result.pointsEarned} points (negative marking)`
+                      : '✗ Incorrect. Next question loading...'}
+                </div>
+              ) : (
+                <div className="rounded-xl bg-slate-50 py-3 text-center font-semibold text-slate-700">
+                  Answer saved. Next question loading...
+                </div>
+              )
             )}
           </motion.div>
         ) : (

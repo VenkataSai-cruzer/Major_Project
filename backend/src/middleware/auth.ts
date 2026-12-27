@@ -109,6 +109,21 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
     }
   }
 
+  // Temporary-password gate (server-side): until the password is changed,
+  // only self view, password change and logout are reachable. Everything
+  // else — exam APIs included — is refused, whatever the client shows.
+  if (user.mustChangePassword) {
+    const path = `${req.baseUrl || ''}${req.path || ''}`;
+    const allowed = ['/api/auth/me', '/api/auth/password', '/api/auth/logout'];
+    if (!allowed.includes(path)) {
+      res.status(403).json({
+        error: 'You must change your temporary password before continuing.',
+        code: 'PASSWORD_CHANGE_REQUIRED',
+      });
+      return;
+    }
+  }
+
   req.user = {
     id: user.id,
     name: user.name,

@@ -27,6 +27,7 @@ interface ExamMeta {
   scheduledEndAt?: string | null;
   resultsPublished?: number;
   negativeMarking?: number;
+  revealAnswers?: number;
 }
 
 /** ISO timestamp -> value accepted by <input type="datetime-local">. */
@@ -43,7 +44,7 @@ export default function ExamSetup() {
   const navigate = useNavigate();
   const [exam, setExam] = useState<ExamMeta | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [settings, setSettings] = useState({ instructions: '', start: '', end: '', negativeMarking: '0' });
+  const [settings, setSettings] = useState({ instructions: '', start: '', end: '', negativeMarking: '0', revealAnswers: false });
   const [savingSettings, setSavingSettings] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newQ, setNewQ] = useState({
@@ -60,6 +61,7 @@ export default function ExamSetup() {
         start: toLocalInput(r.data.scheduledStartAt),
         end: toLocalInput(r.data.scheduledEndAt),
         negativeMarking: String(r.data.negativeMarking ?? 0),
+        revealAnswers: Number(r.data.revealAnswers) === 1,
       });
     });
     api.get(`/questions/${examId}`).then((r) => setQuestions(r.data));
@@ -79,6 +81,7 @@ export default function ExamSetup() {
         scheduledStartAt: settings.start ? new Date(settings.start).toISOString() : null,
         scheduledEndAt: settings.end ? new Date(settings.end).toISOString() : null,
         negativeMarking: Number(settings.negativeMarking),
+        revealAnswers: settings.revealAnswers,
       });
       setExam((prev) => ({ ...(prev ?? { title: '', status: 'draft' }), ...res.data.exam }));
       toast.success('Examination schedule and instructions saved.');
@@ -193,6 +196,21 @@ export default function ExamSetup() {
               A wrong answer removes this fraction of that question's points. The session score never falls below zero.
             </p>
           </div>
+
+          <label className="mt-4 flex items-start gap-2 text-sm text-white/70">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={settings.revealAnswers}
+              onChange={(event) => setSettings({ ...settings, revealAnswers: event.target.checked })}
+            />
+            <span>
+              Show correct answer after each question (practice mode)
+              <span className="block text-xs text-white/30">
+                Off is recommended for graded exams: students see only that the answer was saved.
+              </span>
+            </span>
+          </label>
 
           <div className="flex items-center justify-between gap-3 mt-3">
             <p className="text-white/30 text-xs">

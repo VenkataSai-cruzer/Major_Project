@@ -28,13 +28,14 @@ interface ExamSettingsRow {
   scheduledStartAt: string | null;
   scheduledEndAt: string | null;
   negativeMarking: number;
+  revealAnswers: number;
 }
 
 function readExam(examId: string): ExamSettingsRow | undefined {
   return db
     .prepare(
       `SELECT id, createdBy, assignedTeacherId, status, instructions, scheduledStartAt, scheduledEndAt,
-              negativeMarking
+              negativeMarking, revealAnswers
          FROM exams WHERE id = ?`
     )
     .get(examId) as ExamSettingsRow | undefined;
@@ -76,11 +77,15 @@ router.patch(
           ? Number(exam.negativeMarking) || 0
           : normalizeNegativeMarking(body.negativeMarking);
 
+      const revealAnswers =
+        body.revealAnswers === undefined ? Number(exam.revealAnswers) || 0 : body.revealAnswers ? 1 : 0;
+
       db.prepare(
         `UPDATE exams
-            SET instructions = ?, scheduledStartAt = ?, scheduledEndAt = ?, negativeMarking = ?
+            SET instructions = ?, scheduledStartAt = ?, scheduledEndAt = ?, negativeMarking = ?,
+                revealAnswers = ?
           WHERE id = ?`
-      ).run(instructions, scheduledStartAt, scheduledEndAt, negativeMarking, exam.id);
+      ).run(instructions, scheduledStartAt, scheduledEndAt, negativeMarking, revealAnswers, exam.id);
 
       logAudit({
         eventType: 'EXAM_UPDATED',
@@ -94,6 +99,7 @@ router.patch(
           scheduledEndAt,
           instructionsLength: instructions.length,
           negativeMarking,
+          revealAnswers: !!revealAnswers,
         },
       });
 

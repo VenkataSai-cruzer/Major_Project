@@ -212,6 +212,38 @@ never trusted:
   sessions. Every control action requires the assigned/creating teacher or
   an admin.
 
+### Exam-session security (Phase 2 fixes, migrations 016-017)
+
+- **Result publish gate.** After a final state, a student sees no score,
+  answer breakdown or certificate until the teacher publishes results
+  (`RESULTS_NOT_PUBLISHED`); assigned staff always see the full record.
+- **Final-state guard.** Violation/complete events after submit change
+  nothing: status, end time, violation count and score are frozen.
+  Under-review sessions cannot self-complete.
+- **One next-question logic.** REST and socket share the adaptive engine
+  (difficulty fallback + level transition), so an empty difficulty pool
+  never completes the exam early on one channel only.
+- **Minimum questions.** An adaptive exam cannot activate without at least
+  one question per difficulty (`EXAM_TOO_FEW_QUESTIONS`), and an empty exam
+  cannot create a student session.
+- **Violation dedupe.** One tab-switch incident (blur + visibility +
+  fullscreen-exit within 5s) counts once; same-type repeats within 10s
+  (e.g. the DevTools size check) are deduped. The warning count shown to
+  the student is the server count and survives refresh.
+- **Waiting room waits.** A new session/timer starts only after the teacher
+  presses Start (`exams.startedAt`, migration 016) or the scheduled window
+  opens (`EXAM_NOT_STARTED` otherwise). Resuming an existing session is
+  always allowed. With several assigned active exams, the earliest
+  scheduled one is chosen deterministically.
+- **Temporary passwords.** `mustChangePassword` accounts can only view
+  themselves, change password, or log out — API and socket alike
+  (`PASSWORD_CHANGE_REQUIRED`).
+- **Answer reveal setting.** Correct answer/explanation during the exam is
+  a teacher setting (`exams.revealAnswers`, migration 017), default OFF for
+  graded/NPTEL-style exams; enable only for practice.
+- **Certificate maximum.** Certificate and completion screen use the full
+  exam maximum (all questions), not only answered questions.
+
 ## 8. Deployment requirements
 
 - Serve the frontend and API over **HTTPS** in any real deployment. Set

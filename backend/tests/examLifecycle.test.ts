@@ -235,6 +235,9 @@ describe('Examination schedule, instructions, results and lifecycle audit', () =
     const examId = created.body.id;
 
     await owner.agent.patch(`/api/exam/${examId}/settings`).send({ instructions: 'Updated instructions' });
+    seedQuestion(examId, 'easy');
+    seedQuestion(examId, 'medium');
+    seedQuestion(examId, 'hard');
     await owner.agent.patch(`/api/exam/${examId}/status`).send({ status: 'active' });
     await owner.agent.patch(`/api/exam/${examId}/results/publish`).send({ published: true });
 
@@ -258,6 +261,8 @@ describe('Examination schedule, instructions, results and lifecycle audit', () =
     const owner = await agentFor('teacher');
     const other = await agentFor('teacher');
     const { examId } = liveExam(owner.user.id, 'draft');
+    seedQuestion(examId, 'medium');
+    seedQuestion(examId, 'hard');
 
     assert.equal((await other.agent.patch(`/api/exam/${examId}/status`).send({ status: 'active' })).status, 403);
     assert.equal((await owner.agent.patch(`/api/exam/${examId}/status`).send({ status: 'active' })).status, 200);

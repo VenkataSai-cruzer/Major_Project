@@ -38,3 +38,12 @@ export function calculateScoreBreakdown(answeredQuestions: Array<{
   }
   return b;
 }
+
+/** Shared level transition: REST and socket must never disagree. */
+export function nextLevelAfterAnswer(
+  level: DifficultyLevel,
+  isCorrect: boolean
+): DifficultyLevel {
+  if (isCorrect) return level === 'easy' ? 'medium' : 'hard';
+  return level === 'hard' ? 'medium' : 'easy';
+}

@@ -85,8 +85,11 @@ export function cookieHeader(res: request.Response): string {
 export function seedExam(createdBy: string, status: 'draft' | 'active' | 'completed' = 'active'): string {
   const id = uuid();
   db.prepare(
-    "INSERT INTO exams (id,title,description,duration,createdBy,status,violationThreshold,pointDeductionPerViolation) VALUES (?,?,?,?,?,?,?,?)"
-  ).run(id, 'Test Examination', '', 3600, createdBy, status, 3, 5);
+    "INSERT INTO exams (id,title,description,duration,createdBy,status,violationThreshold,pointDeductionPerViolation,startedAt) VALUES (?,?,?,?,?,?,?,?,?)"
+  ).run(
+    id, 'Test Examination', '', 3600, createdBy, status, 3, 5,
+    status === 'active' ? new Date().toISOString() : null
+  );
   return id;
 }
 

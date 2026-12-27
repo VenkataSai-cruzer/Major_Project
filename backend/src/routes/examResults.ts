@@ -3,6 +3,7 @@ import db from '../db/database';
 import { authenticate, requireTeacher, AuthRequest } from '../middleware/auth';
 import { logAudit, requestMeta } from '../services/audit';
 import { canManageExam } from '../services/examAccess';
+import { examMaxMarks } from '../services/examGuard';
 import { toCsv } from '../utils/csv';
 
 /**
@@ -50,13 +51,6 @@ interface ResultRow {
 
 function readExam(examId: string): ExamResultsRow | undefined {
   return db.prepare('SELECT * FROM exams WHERE id = ?').get(examId) as ExamResultsRow | undefined;
-}
-
-function examMaxMarks(examId: string): number {
-  const row = db
-    .prepare('SELECT COALESCE(SUM(points), 0) AS total FROM questions WHERE examId = ?')
-    .get(examId) as { total: number } | undefined;
-  return row ? Number(row.total) : 0;
 }
 
 function parseAnswered(raw: unknown): Array<{ isCorrect?: boolean }> {

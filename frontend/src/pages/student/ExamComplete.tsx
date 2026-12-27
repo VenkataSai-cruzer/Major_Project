@@ -7,13 +7,14 @@ import api from '../../lib/api';
 import DifficultyBadge from '../../components/ui/DifficultyBadge';
 
 interface SessionData {
-  score: number;
+  score: number | null; // null until teacher publishes results
   currentLevel: 'easy' | 'medium' | 'hard';
   violationCount: number;
   answeredQuestions: Array<{ isCorrect: boolean; difficulty: string; pointsEarned: number }>;
   status: string;
   startTime: string;
   endTime: string;
+  maxMarks?: number;
   examId: { title: string; violationThreshold: number; resultsPublished?: number | boolean };
 }
 
@@ -70,7 +71,7 @@ export default function ExamComplete() {
   const totalQ = session.answeredQuestions.length;
   const correctQ = session.answeredQuestions.filter((q) => q.isCorrect).length;
   const accuracy = totalQ > 0 ? Math.round((correctQ / totalQ) * 100) : 0;
-  const maxPossible = session.answeredQuestions.reduce((s, q) => s + (q.difficulty === 'easy' ? 10 : q.difficulty === 'medium' ? 20 : 30), 0);
+  const maxPossible = session.maxMarks ?? session.answeredQuestions.reduce((s, q) => s + (q.difficulty === 'easy' ? 10 : q.difficulty === 'medium' ? 20 : 30), 0);
   const isEligible = session.violationCount < (session.examId?.violationThreshold || 3);
   const timeTaken = session.startTime && session.endTime
     ? Math.round((new Date(session.endTime).getTime() - new Date(session.startTime).getTime()) / 60000)

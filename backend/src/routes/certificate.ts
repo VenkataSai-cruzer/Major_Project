@@ -2,6 +2,8 @@ import { Router, Response } from 'express';
 import db from '../db/database';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { generateCertificate } from '../services/certificateGenerator';
+import { canManageExam } from '../services/examAccess';
+import { examMaxMarks } from '../services/examGuard';
 
 const router = Router();
 
@@ -22,12 +24,28 @@ router.get('/:sessionId', authenticate, async (req: AuthRequest, res: Response):
   const student = db.prepare('SELECT * FROM users WHERE id = ?').get(session.studentId) as any;
   if (!exam || !student) { res.status(404).json({ error: 'Data not found' }); return; }
 
+  // Publish gate (server-side): a student gets no certificate before the
+  // teacher publishes results. Staff must own the exam (admin exempt).
+  if (req.user!.role === 'student') {
+    if (!exam.resultsPublished) {
+      res.status(403).json({
+        error: 'Results are not published yet.',
+        code: 'RESULTS_NOT_PUBLISHED',
+      });
+      return;
+    }
+  } else if (!canManageExam(req.user, exam)) {
+    res.status(403).json({ error: 'You can only access certificates for your own examinations.', code: 'FORBIDDEN' });
+    return;
+  }
+
   if (session.violationCount >= exam.violationThreshold) {
     res.status(403).json({ error: 'Certificate not issued: violations exceeded threshold', disqualified: true }); return;
   }
 
   const answered: any[] = JSON.parse(session.answeredQuestions || '[]');
-  const maxScore = answered.reduce((s: number, q: any) => s + (q.difficulty === 'easy' ? 10 : q.difficulty === 'medium' ? 20 : 30), 0) || 100;
+  // Full exam maximum, not only answered questions (which inflated %).
+  const maxScore = examMaxMarks(session.examId) || 100;
   const correct = answered.filter((q: any) => q.isCorrect).length;
   const accuracy = answered.length > 0 ? Math.round((correct / answered.length) * 100) : 0;
 

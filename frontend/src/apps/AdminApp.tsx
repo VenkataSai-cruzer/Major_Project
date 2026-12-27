@@ -14,8 +14,8 @@ import CctvPage from '../pages/admin/CctvPage';
  * the teacher and candidate applications; only the routes bundled here differ.
  */
 export default function AdminApp() {
-  const admin = (element: JSX.Element) => (
-    <ProtectedRoute roles={['admin']} loginPath="/admin/login">
+  const admin = (element: JSX.Element, allowPasswordChange = false) => (
+    <ProtectedRoute roles={['admin']} loginPath="/admin/login" allowPasswordChange={allowPasswordChange}>
       {element}
     </ProtectedRoute>
   );
@@ -29,7 +29,7 @@ export default function AdminApp() {
       <Route path="/admin/server" element={admin(<ServerHealthPage />)} />
       <Route path="/admin/equipment" element={admin(<EquipmentPage />)} />
       <Route path="/admin/cctv" element={admin(<CctvPage />)} />
-      <Route path="/admin/account" element={admin(<AccountSettingsPage />)} />
+      <Route path="/admin/account" element={admin(<AccountSettingsPage />, true)} />
 
       {/* Legacy paths that used to live in the single combined application. */}
       <Route path="/account/settings" element={<Navigate to="/admin/account" replace />} />

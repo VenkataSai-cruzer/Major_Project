@@ -510,6 +510,37 @@ const examSecurityPhase1 = (db: Database.Database): void => {
   `);
 };
 
+/**
+ * Phase 2 waiting-room gate. Additive only:
+ * - startedAt: when the teacher pressed Start (null = activated but not
+ *   started; students wait, no session/timer is created).
+ * Exams already active/completed under the old rules are backfilled as
+ * started so a live exam is never interrupted by the upgrade.
+ */
+const examStartedAt = (db: Database.Database): void => {
+  try {
+    db.exec('ALTER TABLE exams ADD COLUMN startedAt TEXT');
+  } catch {
+    // Column already exists.
+  }
+  db.exec(
+    "UPDATE exams SET startedAt = createdAt WHERE startedAt IS NULL AND status IN ('active', 'completed')"
+  );
+};
+
+/**
+ * Phase 2 answer-reveal setting. Additive only: revealAnswers defaults to 0
+ * (NPTEL-style graded exam — correct answer/explanation are not shown during
+ * the exam unless the teacher enables practice-style reveal).
+ */
+const examRevealAnswers = (db: Database.Database): void => {
+  try {
+    db.exec('ALTER TABLE exams ADD COLUMN revealAnswers INTEGER NOT NULL DEFAULT 0');
+  } catch {
+    // Column already exists.
+  }
+};
+
 const MIGRATIONS: Migration[] = [
   { id: '001', name: 'baseline_schema', up: baseline },
   { id: '002', name: 'identity_roles_and_account_status', up: usersIdentityRoles },
@@ -526,6 +557,8 @@ const MIGRATIONS: Migration[] = [
   { id: '013', name: 'exam_schedule_instructions_results', up: examSchedulingAndInstructions },
   { id: '014', name: 'exam_negative_marking', up: examNegativeMarking },
   { id: '015', name: 'exam_security_phase1', up: examSecurityPhase1 },
+  { id: '016', name: 'exam_started_at', up: examStartedAt },
+  { id: '017', name: 'exam_reveal_answers', up: examRevealAnswers },
 ];
 
 export function runMigrations(db: Database.Database): void {

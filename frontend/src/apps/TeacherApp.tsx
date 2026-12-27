@@ -21,8 +21,8 @@ function StaffExamRedirect({ section }: { section?: 'candidates' | 'results' }) 
  * machine shows the same examinations and the same student list.
  */
 export default function TeacherApp() {
-  const teacher = (element: JSX.Element) => (
-    <ProtectedRoute roles={['teacher']} loginPath="/teacher/login">
+  const teacher = (element: JSX.Element, allowPasswordChange = false) => (
+    <ProtectedRoute roles={['teacher']} loginPath="/teacher/login" allowPasswordChange={allowPasswordChange}>
       {element}
     </ProtectedRoute>
   );
@@ -34,7 +34,7 @@ export default function TeacherApp() {
       <Route path="/teacher/exam/:examId" element={teacher(<ExamSetup />)} />
       <Route path="/teacher/exam/:examId/candidates" element={teacher(<ExamCandidates />)} />
       <Route path="/teacher/exam/:examId/results" element={teacher(<ExamResults />)} />
-      <Route path="/teacher/account" element={teacher(<AccountSettingsPage />)} />
+      <Route path="/teacher/account" element={teacher(<AccountSettingsPage />, true)} />
       <Route path="/teacher/projector" element={teacher(<ProjectorMode />)} />
       <Route path="/projector" element={teacher(<ProjectorMode />)} />
 

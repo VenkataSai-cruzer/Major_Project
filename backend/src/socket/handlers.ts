@@ -3,12 +3,14 @@ import type { Socket } from 'socket.io';
 import db from '../db/database';
 import { ACCESS_COOKIE, readCookie, verifyAccessToken } from '../services/tokens';
 import { SOCKET_EVENTS, VIOLATION_TYPES } from '../lib/socketEvents';
-import { getNextQuestion } from '../services/adaptiveEngine';
+import { getNextQuestion, nextLevelAfterAnswer } from '../services/adaptiveEngine';
 import {
   claimLease,
   ensureServedQuestion,
   refreshLease,
   examControlState,
+  isDuplicateViolation,
+  missingDifficultyLevels,
   setServedQuestion,
   shortenLeaseOnDisconnect,
 } from '../services/examGuard';
@@ -176,6 +178,10 @@ export function setupSocketHandlers(io: Server): void {
       next(new Error('ACCOUNT_INACTIVE'));
       return;
     }
+    if (row.mustChangePassword) {
+      next(new Error('PASSWORD_CHANGE_REQUIRED'));
+      return;
+    }
     if (Number(row.tokenVersion) !== payload.tv) {
       next(new Error('SESSION_INVALIDATED'));
       return;
@@ -301,9 +307,16 @@ export function setupSocketHandlers(io: Server): void {
         };
 
         if (action === 'start') {
+          const missingLevels = missingDifficultyLevels(examId);
+          if (missingLevels.length > 0) {
+            socket.emit('control:error', { code: 'EXAM_TOO_FEW_QUESTIONS', missingLevels });
+            return;
+          }
           db.prepare(
-            "UPDATE exams SET status='active', controlState='running', controlPausedAt=NULL WHERE id=?"
-          ).run(examId);
+            `UPDATE exams SET status='active', controlState='running', controlPausedAt=NULL,
+                    startedAt = COALESCE(startedAt, ?)
+              WHERE id=?`
+          ).run(new Date().toISOString(), examId);
           io.to('students').emit(SOCKET_EVENTS.EXAM_START, { examId });
           console.log(`▶️  Exam ${examId} started`);
         } else if (action === 'pause') {
@@ -505,6 +518,12 @@ export function setupSocketHandlers(io: Server): void {
           serverTime: new Date().toISOString(),
         });
 
+        // Authoritative warning count: refresh must not reset it to zero.
+        socket.emit('exam:violation_count', {
+          violationCount: session.violationCount,
+          counted: false,
+        });
+
         if (examControlState(session.examId) === 'paused') {
           socket.emit(SOCKET_EVENTS.EXAM_PAUSE, { examId: session.examId });
         }
@@ -545,12 +564,25 @@ export function setupSocketHandlers(io: Server): void {
         };
 
         const violations = JSON.parse(session.violations || '[]');
+
+        // One incident = one violation/penalty, however many browser events
+        // it fired. The student screen is told the server count either way.
+        if (isDuplicateViolation(violations, violationType)) {
+          socket.emit('exam:violation_count', {
+            violationCount: session.violationCount,
+            counted: false,
+            deduped: true,
+            violationType,
+          });
+          return;
+        }
+
         violations.push(violation);
         const newCount = session.violationCount + 1;
         const newScore = Math.max(0, session.score - (exam.pointDeductionPerViolation || 5));
         const newStatus = newCount >= exam.violationThreshold ? 'under_review' : session.status;
 
-        db.prepare('UPDATE exam_sessions SET violations=?,violationCount=?,score=?,status=? WHERE id=?').run(
+        db.prepare("UPDATE exam_sessions SET violations=?,violationCount=?,score=?,status=? WHERE id=? AND status='active'").run(
           JSON.stringify(violations),
           newCount,
           newScore,
@@ -579,6 +611,12 @@ export function setupSocketHandlers(io: Server): void {
             violationCount: newCount,
             status: newStatus,
           },
+        });
+
+        socket.emit('exam:violation_count', {
+          violationCount: newCount,
+          counted: true,
+          violationType,
         });
 
         if (newStatus === 'under_review') {
@@ -632,8 +670,8 @@ export function setupSocketHandlers(io: Server): void {
         }
 
         const examConfig = db
-          .prepare('SELECT negativeMarking FROM exams WHERE id = ?')
-          .get(session.examId) as { negativeMarking: number } | undefined;
+          .prepare('SELECT negativeMarking, revealAnswers FROM exams WHERE id = ?')
+          .get(session.examId) as { negativeMarking: number; revealAnswers: number } | undefined;
 
         const isCorrect = question.correctOption === Number(data?.selectedOption);
         const pointsEarned = pointsForAnswer(
@@ -651,14 +689,7 @@ export function setupSocketHandlers(io: Server): void {
           pointsEarned,
         });
 
-        let newLevel = session.currentLevel;
-        if (isCorrect) {
-          if (newLevel === 'easy') newLevel = 'medium';
-          else if (newLevel === 'medium') newLevel = 'hard';
-        } else {
-          if (newLevel === 'hard') newLevel = 'medium';
-          else if (newLevel === 'medium') newLevel = 'easy';
-        }
+        const newLevel = nextLevelAfterAnswer(session.currentLevel, isCorrect);
 
         const newScore = applyScoreDelta(session.score, pointsEarned);
         refreshLease(session.id, socket.data.authSessionId as string, socket.id);
@@ -669,11 +700,15 @@ export function setupSocketHandlers(io: Server): void {
           session.id
         );
 
+        const revealAnswers = !!examConfig?.revealAnswers;
         socket.emit('exam:answer_result', {
           isCorrect,
           pointsEarned,
-          correctOption: question.correctOption,
-          explanation: question.explanation,
+          revealAnswers,
+          // Answer key only when the teacher enabled reveal (practice mode).
+          ...(revealAnswers
+            ? { correctOption: question.correctOption, explanation: question.explanation }
+            : {}),
           newLevel,
           newScore,
         });
@@ -684,7 +719,7 @@ export function setupSocketHandlers(io: Server): void {
         if (nextQ) {
           setTimeout(() => socket.emit(SOCKET_EVENTS.NEXT_QUESTION, { question: forStudentQuestion(nextQ) }), 1500);
         } else {
-          db.prepare("UPDATE exam_sessions SET status='submitted',endTime=?,timeRemaining=0 WHERE id=?").run(
+          db.prepare("UPDATE exam_sessions SET status='submitted',endTime=?,timeRemaining=0 WHERE id=? AND status='active'").run(
             new Date().toISOString(),
             session.id
           );
@@ -747,10 +782,17 @@ export function setupSocketHandlers(io: Server): void {
           .get(sdata.sessionId, user.id) as { examId: string; status: string } | undefined;
         if (!session) return;
 
-        db.prepare("UPDATE exam_sessions SET status='submitted',endTime=?,timeRemaining=0 WHERE id=?").run(
-          new Date().toISOString(),
-          sdata.sessionId
-        );
+        // Final-state guard: complete only ends a live attempt. A second
+        // complete, or complete from under_review/disqualified/submitted,
+        // must not move status or endTime.
+        if (session.status !== 'active' && session.status !== 'pending') return;
+
+        const finalized = db
+          .prepare(
+            "UPDATE exam_sessions SET status='submitted',endTime=?,timeRemaining=0 WHERE id=? AND status IN ('active','pending')"
+          )
+          .run(new Date().toISOString(), sdata.sessionId);
+        if (finalized.changes === 0) return;
 
         logAudit({
           eventType: 'EXAM_SESSION_SUBMITTED',

@@ -11,8 +11,8 @@ import {
   expireSessionIfNeeded,
 } from '../services/examTiming';
 import { canManageExam } from '../services/examAccess';
-import { claimLease, ensureServedQuestion, examControlState, isEligibleStudent, refreshLease, setServedQuestion } from '../services/examGuard';
-import { getNextQuestion } from '../services/adaptiveEngine';
+import { claimLease, ensureServedQuestion, examControlState, examMaxMarks, examQuestionCount, isEligibleStudent, missingDifficultyLevels, refreshLease, setServedQuestion } from '../services/examGuard';
+import { getNextQuestion, nextLevelAfterAnswer } from '../services/adaptiveEngine';
 import { applyScoreDelta, normalizeNegativeMarking, pointsForAnswer } from '../services/scoring';
 import {
   ExamSettingsError,
@@ -149,7 +149,7 @@ router.get('/active/current', authenticate, requireLabWorkstation, requireStuden
         `SELECT e.* FROM exams e
            JOIN exam_candidate_eligibilities c ON c.examId = e.id AND c.studentId = ?
           WHERE e.status = 'active'
-          ORDER BY e.scheduledStartAt IS NULL, e.scheduledStartAt, e.createdAt
+          ORDER BY e.scheduledStartAt IS NULL, e.scheduledStartAt, e.createdAt, e.id
           LIMIT 1`
       )
       .get(user.id);
@@ -193,10 +193,28 @@ router.get('/session/:sessionId', authenticate, requireLabWorkstation, requireSt
       : null;
   session.answeredQuestions = JSON.parse(session.answeredQuestions || '[]');
   session.violations = JSON.parse(session.violations || '[]');
+
+  // Publish gate (server-side): once an attempt is final, a student must not
+  // see score or answer breakdown until the teacher publishes results.
+  // Staff always see the full record. The live score during an active
+  // attempt is unaffected.
+  const resultsPublished = !!exam?.resultsPublished;
+  const hideResult =
+    req.user!.role === 'student' &&
+    ['submitted', 'under_review', 'disqualified'].includes(session.status) &&
+    !resultsPublished;
+  if (hideResult) {
+    session.score = null;
+    session.answeredQuestions = [];
+    session.certificateCode = null;
+  }
+
   res.json({
     ...withId(session),
     examId: exam ? withId(exam) : null,
     currentQuestion: currentQuestion ? forStudent(currentQuestion) : null,
+    resultsPublished,
+    maxMarks: exam ? examMaxMarks(exam.id) : 0,
     deadlineAt: timing?.deadlineAt ?? null,
     remainingSeconds: timing?.remainingSeconds ?? 0,
     serverTime: new Date().toISOString(),
@@ -268,8 +286,8 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, requireL
   }
 
   const examConfig = db
-    .prepare('SELECT negativeMarking FROM exams WHERE id = ?')
-    .get(session.examId) as { negativeMarking: number } | undefined;
+    .prepare('SELECT negativeMarking, revealAnswers FROM exams WHERE id = ?')
+    .get(session.examId) as { negativeMarking: number; revealAnswers: number } | undefined;
 
   const isCorrect = question.correctOption === Number(selectedOption);
   const pointsEarned = pointsForAnswer(
@@ -287,15 +305,8 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, requireL
     pointsEarned,
   });
 
-  let newLevel = session.currentLevel;
+  const newLevel = nextLevelAfterAnswer(session.currentLevel, isCorrect);
   const newScore = applyScoreDelta(session.score, pointsEarned);
-  if (isCorrect) {
-    if (newLevel === 'easy') newLevel = 'medium';
-    else if (newLevel === 'medium') newLevel = 'hard';
-  } else {
-    if (newLevel === 'hard') newLevel = 'medium';
-    else if (newLevel === 'medium') newLevel = 'easy';
-  }
 
   db.prepare('UPDATE exam_sessions SET answeredQuestions=?,currentLevel=?,score=? WHERE id=?').run(
     JSON.stringify(answered),
@@ -328,9 +339,15 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, requireL
     });
   }
 
+  const revealAnswers = !!examConfig?.revealAnswers;
   res.json({
     isCorrect,
     pointsEarned,
+    // Answer key only when the teacher enabled reveal (practice mode).
+    revealAnswers,
+    ...(revealAnswers
+      ? { correctOption: question.correctOption, explanation: question.explanation }
+      : {}),
     newLevel,
     newScore,
     nextQuestion: examComplete ? null : forStudent(nextQ),
@@ -371,6 +388,19 @@ router.patch('/:id/status', authenticate, requireTeacher, (req: AuthRequest, res
     return;
   }
 
+  // An adaptive exam cannot go live without at least one question per level.
+  if (status === 'active') {
+    const missingLevels = missingDifficultyLevels(req.params.id);
+    if (missingLevels.length > 0) {
+      res.status(409).json({
+        error: `Add at least one ${missingLevels.join(', ')} question before activating this examination.`,
+        code: 'EXAM_TOO_FEW_QUESTIONS',
+        missingLevels,
+      });
+      return;
+    }
+  }
+
   db.prepare(
     `UPDATE exams SET status = ?, controlState = ?, controlPausedAt = NULL WHERE id = ?`
   ).run(status, status === 'completed' ? 'stopped' : 'running', req.params.id);
@@ -401,6 +431,15 @@ router.post('/:id/session/start', authenticate, requireStudent, requireLabWorkst
   }
   if (exam.status !== 'active') {
     res.status(400).json({ error: 'Exam is not active', code: 'INVALID_STATE' });
+    return;
+  }
+  // Defence in depth: never create a stuck session for an empty exam.
+  if (examQuestionCount(exam.id) === 0) {
+    res.status(409).json({
+      error: 'This examination has no questions yet. Ask your teacher.',
+      code: 'EXAM_TOO_FEW_QUESTIONS',
+      missingLevels: missingDifficultyLevels(exam.id),
+    });
     return;
   }
 
@@ -443,6 +482,22 @@ router.post('/:id/session/start', authenticate, requireStudent, requireLabWorkst
   }
 
   let session = db.prepare('SELECT * FROM exam_sessions WHERE studentId = ? AND examId = ?').get(req.user!.id, req.params.id) as any;
+
+  // Waiting-room gate: a NEW session (and its timer) starts only after the
+  // teacher presses Start, or once the scheduled window opens. Resuming an
+  // existing session is always allowed (crash/spare-system recovery).
+  if (!session) {
+    const scheduleOpen =
+      !!exam.scheduledStartAt && Date.parse(exam.scheduledStartAt) <= Date.now();
+    if (!exam.startedAt && !scheduleOpen) {
+      res.status(409).json({
+        error: 'Your teacher has not started this examination yet. Please wait.',
+        code: 'EXAM_NOT_STARTED',
+        serverTime: new Date().toISOString(),
+      });
+      return;
+    }
+  }
 
   if (!session) {
     const id = crypto.randomUUID();
