@@ -541,6 +541,163 @@ const examRevealAnswers = (db: Database.Database): void => {
   }
 };
 
+/**
+ * Phase 3 lab-only lock. Additive only:
+ * - lab_devices enrollment code hash/expiry, enrolledAt, lastIp (one-time
+ *   browser enrollment for ~70 PCs; credential itself stays hashed).
+ * - exam_sessions.deviceDbId binds one student session to one lab computer;
+ *   transferApproved* records a teacher-approved move to a spare PC.
+ * - lab_settings holds the device-enforcement mode (auto/on/off).
+ */
+const labOnlyPhase3 = (db: Database.Database): void => {
+  const addColumn = (sql: string): void => {
+    try { db.exec(sql); } catch { /* Column already exists. */ }
+  };
+  addColumn('ALTER TABLE lab_devices ADD COLUMN enrollmentCodeHash TEXT');
+  addColumn('ALTER TABLE lab_devices ADD COLUMN enrollmentExpiresAt INTEGER');
+  addColumn('ALTER TABLE lab_devices ADD COLUMN enrolledAt TEXT');
+  addColumn('ALTER TABLE lab_devices ADD COLUMN lastIp TEXT');
+  addColumn('ALTER TABLE exam_sessions ADD COLUMN deviceDbId TEXT');
+  addColumn('ALTER TABLE exam_sessions ADD COLUMN transferApprovedAt TEXT');
+  addColumn('ALTER TABLE exam_sessions ADD COLUMN transferApprovedBy TEXT');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lab_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_exam_sessions_device
+      ON exam_sessions(deviceDbId, status);
+  `);
+};
+
+/**
+ * Phase 3 anti-proxy seating. Additive only:
+ * - users.photoUrl: optional invigilator ID-check photo (URL, no face recog).
+ * - exam_seat_assignments: one registered student = one seat = one lab PC
+ *   per exam, with invigilator identity approval before start.
+ */
+const antiProxySeating = (db: Database.Database): void => {
+  try { db.exec('ALTER TABLE users ADD COLUMN photoUrl TEXT'); } catch { /* exists */ }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS exam_seat_assignments (
+      id TEXT PRIMARY KEY,
+      examId TEXT NOT NULL,
+      studentId TEXT NOT NULL,
+      deviceDbId TEXT NOT NULL,
+      seatNo INTEGER NOT NULL,
+      mode TEXT NOT NULL CHECK(mode IN ('shuffle','roll')),
+      identityApprovedAt TEXT,
+      identityApprovedBy TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(examId, studentId),
+      UNIQUE(examId, deviceDbId),
+      UNIQUE(examId, seatNo)
+    );
+    CREATE INDEX IF NOT EXISTS idx_seat_assignments_exam
+      ON exam_seat_assignments(examId, seatNo);
+  `);
+};
+
+/**
+ * Master student registry (one-time setup). Additive only:
+ * - users.classYear/section: many sections share one lab by timetable.
+ * - exams.timetableSlot: optional slot label chosen at exam setup.
+ */
+const studentRegistry = (db: Database.Database): void => {
+  const add = (sql: string) => { try { db.exec(sql); } catch { /* exists */ } };
+  add("ALTER TABLE users ADD COLUMN classYear TEXT NOT NULL DEFAULT ''");
+  add("ALTER TABLE users ADD COLUMN section TEXT NOT NULL DEFAULT ''");
+  add('ALTER TABLE exams ADD COLUMN timetableSlot TEXT');
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_users_section
+             ON users(role, classYear, section, rollNo);`);
+};
+
+/**
+ * Device role: the lab server PC is the console (admin/teacher only, no
+ * student exam); enrolled student PCs are student-only. Seating excludes
+ * console devices.
+ */
+const deviceRole = (db: Database.Database): void => {
+  try {
+    db.exec("ALTER TABLE lab_devices ADD COLUMN deviceRole TEXT NOT NULL DEFAULT 'student'");
+  } catch { /* exists */ }
+};
+
+/**
+ * Teacher launch command. Additive only:
+ * - exams.launchedAt/launchedBy: teacher pressed "Launch exam" — student PCs
+ *   with the waiting page open go full-window with identity + exam details,
+ *   but no session/question exists until teacher presses Start.
+ * - exam_launch_acks: one row per student who acknowledged the launch screen
+ *   (teacher sees launched / waiting-page-open / offline per PC).
+ */
+const examLaunch = (db: Database.Database): void => {
+  const add = (sql: string) => { try { db.exec(sql); } catch { /* exists */ } };
+  add('ALTER TABLE exams ADD COLUMN launchedAt TEXT');
+  add('ALTER TABLE exams ADD COLUMN launchedBy TEXT');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS exam_launch_acks (
+      examId TEXT NOT NULL,
+      studentId TEXT NOT NULL,
+      deviceDbId TEXT,
+      fullscreen INTEGER NOT NULL DEFAULT 0,
+      ackAt TEXT NOT NULL DEFAULT (datetime('now')),
+      updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (examId, studentId)
+    );
+    CREATE INDEX IF NOT EXISTS idx_launch_acks_exam ON exam_launch_acks(examId);
+  `);
+};
+
+/**
+ * SecureAssess Lab Agent. Additive only:
+ * - lab_devices agent columns: separate agent credential hash (never the
+ *   browser credential), agent version + last heartbeat.
+ * - agent_commands: fixed command set queued per PC (launch/close/ping/
+ *   update), nonce + expiry for replay protection, ack with error detail.
+ * - device_handoffs: one-time short-lived code the agent puts in the launch
+ *   URL fragment; the browser exchanges it for a fresh device credential, so
+ *   a copied browser credential dies at the next launch.
+ */
+const labAgent = (db: Database.Database): void => {
+  const add = (sql: string) => { try { db.exec(sql); } catch { /* exists */ } };
+  add('ALTER TABLE lab_devices ADD COLUMN agentCredentialHash TEXT');
+  add('ALTER TABLE lab_devices ADD COLUMN agentVersion TEXT');
+  add('ALTER TABLE lab_devices ADD COLUMN agentLastSeenAt TEXT');
+  add('ALTER TABLE lab_devices ADD COLUMN agentState TEXT');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS agent_commands (
+      id TEXT PRIMARY KEY,
+      deviceDbId TEXT NOT NULL,
+      examId TEXT,
+      type TEXT NOT NULL CHECK(type IN ('launch','close','ping','update')),
+      nonce TEXT NOT NULL UNIQUE,
+      payloadJson TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK(status IN ('pending','sent','acked','failed','expired')),
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      expiresAt INTEGER NOT NULL,
+      ackAt TEXT,
+      ackOk INTEGER,
+      ackDetail TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_agent_commands_device
+      ON agent_commands(deviceDbId, status, createdAt);
+    CREATE TABLE IF NOT EXISTS device_handoffs (
+      id TEXT PRIMARY KEY,
+      deviceDbId TEXT NOT NULL,
+      examId TEXT,
+      codeHash TEXT NOT NULL,
+      expiresAt INTEGER NOT NULL,
+      usedAt TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_device_handoffs_device
+      ON device_handoffs(deviceDbId, expiresAt);
+  `);
+};
+
 const MIGRATIONS: Migration[] = [
   { id: '001', name: 'baseline_schema', up: baseline },
   { id: '002', name: 'identity_roles_and_account_status', up: usersIdentityRoles },
@@ -559,6 +716,12 @@ const MIGRATIONS: Migration[] = [
   { id: '015', name: 'exam_security_phase1', up: examSecurityPhase1 },
   { id: '016', name: 'exam_started_at', up: examStartedAt },
   { id: '017', name: 'exam_reveal_answers', up: examRevealAnswers },
+  { id: '018', name: 'lab_only_phase3', up: labOnlyPhase3 },
+  { id: '019', name: 'anti_proxy_seating', up: antiProxySeating },
+  { id: '020', name: 'student_registry', up: studentRegistry },
+  { id: '021', name: 'device_role', up: deviceRole },
+  { id: '022', name: 'exam_launch', up: examLaunch },
+  { id: '023', name: 'lab_agent', up: labAgent },
 ];
 
 export function runMigrations(db: Database.Database): void {

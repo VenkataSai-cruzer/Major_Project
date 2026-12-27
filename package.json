@@ -14,10 +14,11 @@
     "start:lab": "npm run build && npm start --workspace=backend",
     "test": "npm run test --workspace=backend",
     "typecheck": "npm run typecheck --workspace=backend && npx tsc --noEmit -p frontend/tsconfig.json",
-    "test:all": "npm run typecheck && npm test && npm run test:frontend && npm run build",
+    "test:all": "npm run typecheck && npm test && npm run test:frontend && npm run test:agent && npm run build",
     "test:frontend": "npm run test --workspace=frontend",
     "test:e2e": "npm run build && playwright test",
-    "test:e2e:only": "playwright test"
+    "test:e2e:only": "playwright test",
+    "test:agent": "npm test --prefix agent"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

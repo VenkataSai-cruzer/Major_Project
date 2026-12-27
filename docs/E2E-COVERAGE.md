@@ -177,3 +177,14 @@ Add this step to `.github/workflows/ci.yml` after the build step:
           name: playwright-results
           path: test-results/
 ```
+
+## Phase 3 additions
+| Feature | Coverage |
+|---|---|
+| Bulk create lab PCs + enrollment links | E2E lab-phase3 (click) |
+| Enroll student PC + spare PC via link | E2E lab-phase3 (click) |
+| Registry import once, section exam | E2E lab-phase3 (API) + backend tests |
+| Seating assign + approve identity | E2E lab-phase3 (click) |
+| Shuffle/roll seating, proxy blocks | Backend antiProxySeating tests |
+| Console/student PC, admin console-only | Backend labOnlyPhase3 tests |
+| Teacher PC transfer | Backend tests + frontend StudentCard tests |

@@ -16,7 +16,13 @@ export type ViolationType =
   | 'MULTI_TAB'
   | 'FULLSCREEN_EXIT'
   | 'VIEW_SOURCE'
-  | 'KEYBOARD_SHORTCUT';
+  | 'KEYBOARD_SHORTCUT'
+  | 'WINDOWS_KEY'
+  | 'ALT_TAB'
+  | 'CLOSE_ATTEMPT'
+  | 'NEW_TAB_ATTEMPT'
+  | 'PRINT_ATTEMPT'
+  | 'MULTI_MONITOR';
 
 export type ExamStatus = 'pending' | 'active' | 'paused' | 'submitted' | 'under_review' | 'disqualified';
 
@@ -47,7 +53,7 @@ export interface StudentProgressEvent {
 }
 
 export interface ExamControlEvent {
-  action: 'start' | 'pause' | 'resume' | 'stop' | 'force_submit';
+  action: 'launch' | 'start' | 'pause' | 'resume' | 'stop' | 'force_submit';
   targetStudentId?: string; // if undefined, applies to all
   examId: string;
   timeExtension?: number; // seconds to add/remove
@@ -144,6 +150,10 @@ export const SOCKET_EVENTS = {
   // Teacher → Server
   TEACHER_JOIN: 'teacher:join',
   EXAM_CONTROL: 'teacher:control',
+  WAITING_JOIN: 'student:waiting_join',
+  LAUNCH_ACK: 'student:launch_ack',
+  EXAM_LAUNCH: 'exam:launch',
+  LAUNCH_STATUS: 'teacher:launch_status',
 
   // Server → Student
   NEXT_QUESTION: 'exam:question',

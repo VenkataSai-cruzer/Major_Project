@@ -13,6 +13,8 @@ import { useAuth } from '../../hooks/useAuth';
 import StudentCard from '../../components/teacher/StudentCard';
 import ViolationFeed from '../../components/teacher/ViolationFeed';
 import ExamControls from '../../components/teacher/ExamControls';
+import LaunchStatusPanel from '../../components/teacher/LaunchStatusPanel';
+import type { LaunchStatus } from '../../lib/launch';
 import CreateExamModal from '../../components/teacher/CreateExamModal';
 import UploadPDFModal from '../../components/teacher/UploadPDFModal';
 import { SOCKET_EVENTS } from '../../../../shared/types';
@@ -40,6 +42,8 @@ interface ViolationLog {
   violationType: string;
   timestamp: string;
   newScore?: number;
+  newViolationCount?: number;
+  details?: string;
 }
 
 export default function TeacherDashboard() {
@@ -47,7 +51,7 @@ export default function TeacherDashboard() {
   const navigate = useNavigate();
   const [students, setStudents] = useState<Map<string, StudentState>>(new Map());
   const [violations, setViolations] = useState<ViolationLog[]>([]);
-  const [activeExam, setActiveExam] = useState<{ _id: string; id: string; title: string; status: string; controlState?: string; duration: number } | null>(null);
+  const [activeExam, setActiveExam] = useState<{ _id: string; id: string; title: string; status: string; controlState?: string; duration: number; launchedAt?: string | null; startedAt?: string | null } | null>(null);
   const [exams, setExams] = useState<typeof activeExam[]>([]);
   const [socketConnected, setSocketConnected] = useState(false);
   const [showCreateExam, setShowCreateExam] = useState(false);
@@ -57,7 +61,11 @@ export default function TeacherDashboard() {
   // Control action sent but not yet acknowledged by the server.
   const [controlPending, setControlPending] = useState<string | null>(null);
   const [releasingId, setReleasingId] = useState<string | null>(null);
+  const [transferringId, setTransferringId] = useState<string | null>(null);
   const controlTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [launchStatus, setLaunchStatus] = useState<LaunchStatus | null>(null);
+  const [launchLoading, setLaunchLoading] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const selectedExamIdRef = useRef<string | null>(null);
   selectedExamIdRef.current = selectedExamId;
 
@@ -83,6 +91,28 @@ export default function TeacherDashboard() {
   }, []);
 
   useEffect(() => { loadExams(); }, [loadExams]);
+
+  const loadLaunchStatus = useCallback(async () => {
+    const examId = selectedExamIdRef.current;
+    if (!examId) { setLaunchStatus(null); return; }
+    setLaunchLoading(true);
+    try {
+      const res = await api.get(`/exam/${examId}/launch-status`);
+      setLaunchStatus(res.data as LaunchStatus);
+      setLaunchError(null);
+    } catch (error) {
+      const { status, message } = getApiError(error);
+      if (status !== 401 && status !== 403) setLaunchError(message);
+    } finally {
+      setLaunchLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLaunchStatus();
+    const interval = setInterval(() => void loadLaunchStatus(), 5000);
+    return () => clearInterval(interval);
+  }, [selectedExamId, loadLaunchStatus]);
 
   // Socket setup
   useEffect(() => {
@@ -136,6 +166,8 @@ export default function TeacherDashboard() {
         violationType: data.violationType,
         timestamp: data.timestamp,
         newScore: data.newScore,
+        newViolationCount: data.newViolationCount,
+        details: (data as { details?: string }).details,
       };
       setViolations((prev) => [logEntry, ...prev].slice(0, 100));
 
@@ -159,6 +191,11 @@ export default function TeacherDashboard() {
     };
     socket.on('teacher:security_alert', onSecurityAlert);
 
+    const onLaunchStatus = (data: LaunchStatus) => {
+      if (data.examId === selectedExamIdRef.current) setLaunchStatus(data);
+    };
+    socket.on(SOCKET_EVENTS.LAUNCH_STATUS, onLaunchStatus);
+
     const onProgress = (data: StudentState & { studentId: string }) => {
       setStudents((prev) => {
         const next = new Map(prev);
@@ -180,8 +217,10 @@ export default function TeacherDashboard() {
     const onControlAck = (data: { action: string; success: boolean }) => {
       clearPending();
       const patch =
-        data.action === 'start'
-          ? { status: 'active', controlState: 'running' }
+        data.action === 'launch'
+          ? { status: 'active', launchedAt: new Date().toISOString() }
+          : data.action === 'start'
+            ? { status: 'active', controlState: 'running', startedAt: new Date().toISOString() }
           : data.action === 'pause'
             ? { controlState: 'paused' }
             : data.action === 'resume'
@@ -197,7 +236,8 @@ export default function TeacherDashboard() {
           )
         );
       }
-      if (data.action === 'start') toast.success('Exam started for all students');
+      if (data.action === 'launch') { toast.success('Launch command sent to student PCs'); void loadLaunchStatus(); }
+      else if (data.action === 'start') toast.success('Exam started for all students');
       else if (data.action === 'pause') toast('Exam paused', { icon: '⏸️' });
       else if (data.action === 'resume') toast.success('Exam resumed');
       else if (data.action === 'stop') { toast('Exam stopped', { icon: '⏹️' }); loadExams(); }
@@ -211,6 +251,8 @@ export default function TeacherDashboard() {
         EXAM_TOO_FEW_QUESTIONS: `Cannot start: add at least one question of each difficulty first${data.missingLevels?.length ? ` (missing: ${data.missingLevels.join(', ')})` : ''}.`,
         TEACHER_NOT_ASSIGNED: 'You are not the assigned teacher for this exam, so this action was refused.',
         EXAM_NOT_FOUND: 'This exam no longer exists. Refresh the exam list.',
+        EXAM_NOT_ACTIVE: 'This exam is completed, so it cannot be launched.',
+        EXAM_ALREADY_STARTED: 'This exam has already started, so launch is no longer needed.',
         INVALID_REQUEST: 'The server refused this action. Refresh and try again.',
         FORBIDDEN: 'You do not have permission for this action.',
       };
@@ -229,10 +271,11 @@ export default function TeacherDashboard() {
       socket.off(SOCKET_EVENTS.VIOLATION_ALERT, onViolation);
       socket.off(SOCKET_EVENTS.STUDENT_PROGRESS, onProgress);
       socket.off('teacher:security_alert', onSecurityAlert);
+      socket.off(SOCKET_EVENTS.LAUNCH_STATUS, onLaunchStatus);
       socket.off('teacher:control_ack', onControlAck);
       socket.off('control:error', onControlError);
     };
-  }, [loadExams]);
+  }, [loadExams, loadLaunchStatus]);
 
   const sendControl = (action: string, targetStudentId?: string) => {
     if (!activeExam) { toast.error('No active exam selected'); return; }
@@ -274,6 +317,39 @@ export default function TeacherDashboard() {
       toast.error(getApiError(error).message || 'Could not release this student');
     } finally {
       setReleasingId(null);
+    }
+  };
+
+  // Student's PC failed: approve resuming on a spare enrolled lab PC.
+  // Answers/deadline live on the server; this only unbinds the old computer.
+  const handleApproveTransfer = async (student: StudentState) => {
+    if (transferringId) return;
+    if (!student.sessionId) {
+      toast.error(`No exam session found for ${student.name}. Refresh the dashboard and try again.`);
+      return;
+    }
+    if (
+      !window.confirm(
+        `Approve a PC transfer for ${student.name} (${student.rollNo})?\n\n` +
+          'They can then sign in on a spare enrolled lab computer and resume the same exam. ' +
+          'Use this only when their computer has failed or they must move seats.'
+      )
+    ) {
+      return;
+    }
+    setTransferringId(student.userId);
+    try {
+      await api.post(`/exam/session/${student.sessionId}/approve-transfer`);
+      toast.success(
+        `PC transfer approved for ${student.name}. Ask them to sign in on the spare lab PC and press Retry to resume.`,
+        { duration: 8000 }
+      );
+    } catch (error) {
+      toast.error(getApiError(error).message || 'Could not approve the PC transfer. Please try again.', {
+        duration: 7000,
+      });
+    } finally {
+      setTransferringId(null);
     }
   };
 
@@ -398,6 +474,8 @@ export default function TeacherDashboard() {
                 }
                 onControl={handleExamControl}
                 disabled={!!controlPending || !socketConnected}
+                launched={!!activeExam?.launchedAt || !!launchStatus?.launched}
+                started={!!activeExam?.startedAt || !!launchStatus?.started}
               />
 
               {activeExam && (
@@ -429,6 +507,17 @@ export default function TeacherDashboard() {
             </div>
           </div>
 
+          {activeExam && (
+            <LaunchStatusPanel
+              status={launchStatus}
+              loading={launchLoading}
+              error={launchError}
+              onRetryLaunch={() => handleExamControl('launch')}
+              onRefresh={() => void loadLaunchStatus()}
+              disabled={!!controlPending || !socketConnected}
+            />
+          )}
+
           {/* Student Grid */}
           <div>
             <h2 className="font-semibold text-white mb-4 flex items-center gap-2">
@@ -455,7 +544,13 @@ export default function TeacherDashboard() {
                         student={student}
                         onForceSubmit={() => handleForceSubmit(student.userId)}
                         onRelease={() => handleRelease(student)}
-                        disabled={releasingId === student.userId || controlPending === 'force_submit'}
+                        onApproveTransfer={() => handleApproveTransfer(student)}
+                        transferPending={transferringId === student.userId}
+                        disabled={
+                          releasingId === student.userId ||
+                          transferringId === student.userId ||
+                          controlPending === 'force_submit'
+                        }
                       />
                     </motion.div>
                   ))}

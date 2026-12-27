@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Monitor, AlertTriangle, CheckCircle, XCircle, Send } from 'lucide-react';
+import { Monitor, AlertTriangle, CheckCircle, XCircle, Send, ArrowRightLeft } from 'lucide-react';
 import DifficultyBadge from '../ui/DifficultyBadge';
 import { clsx } from 'clsx';
 
@@ -20,7 +20,11 @@ interface Props {
   student: StudentState;
   onForceSubmit: () => void;
   onRelease?: () => void;
-  /** True while this student's release/force-submit is in flight. */
+  /** Approve moving this student's session to a spare lab PC (PC failed). */
+  onApproveTransfer?: () => void;
+  /** True while the transfer approval for this student is in flight. */
+  transferPending?: boolean;
+  /** True while this student's release/force-submit/transfer is in flight. */
   disabled?: boolean;
 }
 
@@ -32,7 +36,14 @@ const STATUS_COLORS: Record<string, string> = {
   pending: 'border-white/10',
 };
 
-export default function StudentCard({ student, onForceSubmit, onRelease, disabled = false }: Props) {
+export default function StudentCard({
+  student,
+  onForceSubmit,
+  onRelease,
+  onApproveTransfer,
+  transferPending = false,
+  disabled = false,
+}: Props) {
   const violationColor =
     student.violationCount === 0 ? 'text-emerald-400' :
     student.violationCount <= 2 ? 'text-amber-400' : 'text-red-400';
@@ -135,6 +146,20 @@ export default function StudentCard({ student, onForceSubmit, onRelease, disable
           </button>
         )}
       </div>
+
+      {/* PC failed mid-exam: let the student resume on a spare lab PC.
+          Saved answers stay on the server; only the bound computer changes. */}
+      {(student.status === 'active' || student.status === 'under_review') && onApproveTransfer && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onApproveTransfer(); }}
+          disabled={disabled || transferPending}
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-medium text-indigo-300 transition-colors hover:bg-indigo-500/20 hover:text-indigo-200 disabled:cursor-not-allowed disabled:opacity-40"
+          title="Allow this student to resume on a different lab computer"
+        >
+          <ArrowRightLeft size={13} />
+          {transferPending ? 'Approving transfer…' : 'Approve PC transfer'}
+        </button>
+      )}
     </motion.div>
   );
 }

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate, requireAdmin } from '../middleware/auth';
+import { requireConsoleDevice } from '../middleware/consoleDevice';
 import networkRoutes from './routes/network';
 import deviceRoutes, { heartbeatHandler } from './routes/devices';
 import equipmentRoutes from './routes/equipment';
@@ -18,7 +19,7 @@ const router = Router();
 // session, so it is registered before the admin guard below.
 router.post('/devices/heartbeat', heartbeatHandler);
 
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdmin, requireConsoleDevice);
 
 router.use('/network', networkRoutes);
 router.use('/devices', deviceRoutes);

@@ -8,6 +8,7 @@ import {
   Copy,
   KeyRound,
   LayoutDashboard,
+  Link2,
   Monitor,
   Network,
   Plus,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { getApiError } from '../../lib/api';
+import { enrollmentLink } from '../../lib/device';
 
 interface NetworkProfile {
   id: string;
@@ -72,6 +74,8 @@ interface LabDevice {
   assignedIp: string | null;
   status: 'pending' | 'approved' | 'revoked';
   credentialVersion: number;
+  enrolledAt?: string | null;
+  deviceRole?: 'student' | 'console';
   lastSeenAt: string | null;
   approvedAt: string | null;
   revokedAt: string | null;
@@ -79,7 +83,33 @@ interface LabDevice {
   updatedAt: string;
 }
 
+interface BulkCreatedDevice {
+  id: string;
+  deviceId: string;
+  name: string;
+  labRoom: string;
+  status: string;
+  enrollmentCode: string;
+  enrollPath: string;
+  expiresAt: string;
+}
+
+interface IssuedEnrollment {
+  name: string;
+  deviceId: string;
+  link: string;
+  expiresAt: string;
+}
+
 const EMPTY_FORM = { name: '', description: '', cidrs: '' };
+const EMPTY_BULK_FORM = { labRoom: '', prefix: 'LAB-PC-', count: '70', startAt: '1' };
+
+function formatDateTime(value: string | null | undefined): string {
+  if (!value) return 'Never';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString();
+}
 const EMPTY_DEVICE_FORM = { deviceId: '', name: '', labRoom: '', assignedIp: '' };
 
 /** Device credential is generated in the browser; the server only stores a hash. */
@@ -107,6 +137,13 @@ export default function InfrastructurePage() {
   const [deviceSaving, setDeviceSaving] = useState(false);
   const [busyDeviceId, setBusyDeviceId] = useState<string | null>(null);
   const [issuedCredential, setIssuedCredential] = useState<{ deviceId: string; credential: string } | null>(null);
+
+  const [bulkForm, setBulkForm] = useState(EMPTY_BULK_FORM);
+  const [bulkSaving, setBulkSaving] = useState(false);
+  // One-time enrollment links from the last bulk create. The server cannot
+  // show these codes again, so they stay until the admin dismisses them.
+  const [bulkResult, setBulkResult] = useState<BulkCreatedDevice[] | null>(null);
+  const [issuedEnrollment, setIssuedEnrollment] = useState<IssuedEnrollment | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -256,6 +293,116 @@ export default function InfrastructurePage() {
       await api.post(`/infrastructure/devices/${device.id}/rotate-credential`, { credential });
       setIssuedCredential({ deviceId: device.deviceId, credential });
       toast.success('Credential rotated.');
+      await load();
+    } catch (error) {
+      toast.error(getApiError(error).message);
+    } finally {
+      setBusyDeviceId(null);
+    }
+  };
+
+  const copyText = async (text: string, successMessage: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(successMessage);
+    } catch {
+      toast.error('Copy failed. Select the text and copy it manually.');
+    }
+  };
+
+  const createBulkDevices = async () => {
+    const labRoom = bulkForm.labRoom.trim();
+    const prefix = bulkForm.prefix.trim();
+    const count = Number(bulkForm.count);
+    const startAt = Number(bulkForm.startAt);
+    if (!labRoom || !prefix) {
+      toast.error('Lab room and computer name prefix are required.');
+      return;
+    }
+    if (!Number.isInteger(count) || count < 1 || count > 500) {
+      toast.error('Number of computers must be a whole number between 1 and 500.');
+      return;
+    }
+    if (!Number.isInteger(startAt) || startAt < 0) {
+      toast.error('Start number must be a whole number (0 or more).');
+      return;
+    }
+
+    setBulkSaving(true);
+    try {
+      const res = await api.post('/infrastructure/devices/bulk', { labRoom, prefix, count, startAt });
+      const created: BulkCreatedDevice[] = Array.isArray(res.data.devices) ? res.data.devices : [];
+      setBulkResult(created);
+      toast.success(
+        `${created.length} computer${created.length === 1 ? '' : 's'} created. Copy or print the enrollment links below — each code is shown only once.`,
+        { duration: 8000 }
+      );
+      await load();
+      document
+        .getElementById('bulk-enrollment-links')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (error) {
+      toast.error(getApiError(error).message);
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
+  const copyAllBulkLinks = async () => {
+    if (!bulkResult || bulkResult.length === 0) return;
+    const lines = bulkResult.map((device) => {
+      const label = device.name && device.name !== device.deviceId
+        ? `${device.name} (${device.deviceId})`
+        : device.deviceId;
+      return `${label} — ${enrollmentLink(device.enrollPath)}`;
+    });
+    const header = bulkResult[0].labRoom ? `Enrollment links — ${bulkResult[0].labRoom}\n` : 'Enrollment links\n';
+    await copyText(
+      header + lines.join('\n'),
+      'All enrollment links copied. Paste them into a document to print — open each link only on its own PC.'
+    );
+  };
+
+  const newEnrollmentCode = async (device: LabDevice) => {
+    if (
+      !window.confirm(
+        `Create a new enrollment code for ${device.name} (${device.deviceId})? ` +
+          'Any earlier unused code for this PC stops working. Open the new link on that PC to enroll its browser.'
+      )
+    ) {
+      return;
+    }
+    setBusyDeviceId(device.id);
+    try {
+      const res = await api.post(`/infrastructure/devices/${device.id}/enrollment-code`);
+      setIssuedEnrollment({
+        name: res.data.device?.name || device.name,
+        deviceId: res.data.device?.deviceId || device.deviceId,
+        link: enrollmentLink(res.data.enrollPath),
+        expiresAt: res.data.expiresAt,
+      });
+      toast.success(`New enrollment link created for ${device.name}. It is shown once, below.`);
+      await load();
+    } catch (error) {
+      toast.error(getApiError(error).message);
+    } finally {
+      setBusyDeviceId(null);
+    }
+  };
+
+  const toggleDeviceRole = async (device: LabDevice) => {
+    const nextRole = device.deviceRole === 'console' ? 'student' : 'console';
+    if (
+      !window.confirm(
+        nextRole === 'console'
+          ? `Make ${device.name} the server/console computer? No student can write an exam on it, and seating will skip it.`
+          : `Make ${device.name} a student PC again? Staff login will be blocked on it.`
+      )
+    ) return;
+    setBusyDeviceId(device.id);
+    try {
+      await api.post(`/infrastructure/devices/${device.id}/role`, { role: nextRole });
+      toast.success(`${device.name} is now a ${nextRole === 'console' ? 'console (admin/teacher only)' : 'student PC'}.`);
       await load();
     } catch (error) {
       toast.error(getApiError(error).message);
@@ -548,6 +695,37 @@ export default function InfrastructurePage() {
           </div>
         )}
 
+        {issuedEnrollment && (
+          <div className="card border-indigo-500/30 bg-indigo-500/5">
+            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="font-semibold text-indigo-200">
+                  Enrollment link for {issuedEnrollment.name} — shown only once
+                </p>
+                <p className="text-white/50 text-sm mt-1">
+                  Open this link on <span className="font-mono">{issuedEnrollment.deviceId}</span> itself
+                  (no login needed). It enrolls that PC’s browser once and then stops working.
+                  Expires {formatDateTime(issuedEnrollment.expiresAt)}.
+                </p>
+                <code className="block mt-3 bg-navy-950/70 border border-white/10 rounded-lg px-3 py-2 text-xs font-mono text-indigo-100 break-all">
+                  {issuedEnrollment.link}
+                </code>
+              </div>
+              <div className="flex md:flex-col gap-2 flex-shrink-0">
+                <button
+                  onClick={() => copyText(issuedEnrollment.link, 'Enrollment link copied. Open it only on that PC.')}
+                  className="btn-secondary text-sm py-2 flex items-center gap-2"
+                >
+                  <Copy size={14} /> Copy link
+                </button>
+                <button onClick={() => setIssuedEnrollment(null)} className="btn-secondary text-sm py-2">
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <div className="xl:col-span-2 card">
             <div className="flex items-center justify-between mb-2">
@@ -576,6 +754,7 @@ export default function InfrastructurePage() {
                       <th className="py-2 pr-4 font-medium">Computer</th>
                       <th className="py-2 pr-4 font-medium">Lab / IP</th>
                       <th className="py-2 pr-4 font-medium">Status</th>
+                      <th className="py-2 pr-4 font-medium">Enrolled</th>
                       <th className="py-2 pr-4 font-medium">Last seen</th>
                       <th className="py-2 font-medium text-right">Actions</th>
                     </tr>
@@ -604,7 +783,10 @@ export default function InfrastructurePage() {
                             <span className="text-red-400 text-xs">Revoked</span>
                           )}
                         </td>
-                        <td className="py-3 pr-4 text-white/40 text-xs">{device.lastSeenAt || 'Never'}</td>
+                        <td className="py-3 pr-4 text-white/40 text-xs">
+                          {device.enrolledAt ? formatDateTime(device.enrolledAt) : 'Not yet'}
+                        </td>
+                        <td className="py-3 pr-4 text-white/40 text-xs">{formatDateTime(device.lastSeenAt)}</td>
                         <td className="py-3 text-right whitespace-nowrap">
                           {device.status === 'pending' && (
                             <button
@@ -625,11 +807,27 @@ export default function InfrastructurePage() {
                             </button>
                           )}
                           <button
+                            onClick={() => newEnrollmentCode(device)}
+                            disabled={busyDeviceId === device.id}
+                            className="text-indigo-300 hover:text-indigo-200 text-xs disabled:opacity-30 mr-3"
+                            title="Create a one-time link to enroll this PC's browser"
+                          >
+                            {busyDeviceId === device.id ? 'Working…' : 'New enrollment code'}
+                          </button>
+                          <button
                             onClick={() => rotateDevice(device)}
                             disabled={busyDeviceId === device.id}
                             className="text-indigo-300 hover:text-indigo-200 text-xs disabled:opacity-30"
                           >
                             Rotate credential
+                          </button>
+                          <button
+                            onClick={() => toggleDeviceRole(device)}
+                            disabled={busyDeviceId === device.id}
+                            className="text-amber-300 hover:text-amber-200 text-xs disabled:opacity-30 ml-3"
+                            title="Console = server PC (admin/teacher only, no student exam). Student PC = exam only."
+                          >
+                            {device.deviceRole === 'console' ? 'Console PC — make student' : 'Make console PC'}
                           </button>
                         </td>
                       </tr>
@@ -638,6 +836,79 @@ export default function InfrastructurePage() {
                 </table>
               </div>
             )}
+          </div>
+
+          <div className="space-y-6">
+          <div className="card">
+            <h2 className="font-semibold text-white flex items-center gap-2 mb-2">
+              <Monitor size={16} className="text-indigo-400" /> Create a whole lab
+            </h2>
+            <p className="text-white/40 text-xs mb-4 leading-relaxed">
+              Creates every PC in the lab at once and gives one enrollment link per PC. Open each
+              link on its own PC (no login, nothing to install) — that browser is then enrolled.
+              Updates reach every PC automatically because it is just the web app.
+            </p>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs text-white/50 mb-1 block">Lab room</label>
+                <input
+                  className="input"
+                  value={bulkForm.labRoom}
+                  onChange={(event) => setBulkForm({ ...bulkForm, labRoom: event.target.value })}
+                  placeholder="Lab A"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-white/50 mb-1 block">Computer name prefix</label>
+                <input
+                  className="input font-mono"
+                  value={bulkForm.prefix}
+                  onChange={(event) => setBulkForm({ ...bulkForm, prefix: event.target.value })}
+                  placeholder="LAB-PC-"
+                />
+                <p className="text-white/30 text-xs mt-1">Names become LAB-PC-01, LAB-PC-02, …</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-white/50 mb-1 block">How many PCs</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={bulkForm.count}
+                    onChange={(event) => setBulkForm({ ...bulkForm, count: event.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-white/50 mb-1 block">Start number</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min={0}
+                    value={bulkForm.startAt}
+                    onChange={(event) => setBulkForm({ ...bulkForm, startAt: event.target.value })}
+                  />
+                </div>
+              </div>
+
+              <button
+                onClick={createBulkDevices}
+                disabled={bulkSaving}
+                className="btn-primary w-full text-sm py-2 flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Link2 size={14} /> {bulkSaving ? 'Creating computers…' : 'Create computers + enrollment links'}
+              </button>
+
+              <p className="text-white/30 text-xs leading-relaxed">
+                Each enrollment code works once and is shown only once — copy or print the list
+                straight after creating. Browser enrollment can be copied by someone with access to
+                that browser profile; an installed Lab Agent is the stronger end state.
+              </p>
+            </div>
           </div>
 
           <div className="card">
@@ -701,7 +972,78 @@ export default function InfrastructurePage() {
               </p>
             </div>
           </div>
+          </div>
         </div>
+
+        {bulkResult && bulkResult.length > 0 && (
+          <div id="bulk-enrollment-links" className="card border-indigo-500/30 bg-indigo-500/5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-2">
+              <h2 className="font-semibold text-white flex items-center gap-2">
+                <Link2 size={16} className="text-indigo-400" />
+                Enrollment links — {bulkResult.length} computer{bulkResult.length === 1 ? '' : 's'}
+                {bulkResult[0].labRoom ? ` · ${bulkResult[0].labRoom}` : ''}
+              </h2>
+              <div className="flex gap-2">
+                <button onClick={copyAllBulkLinks} className="btn-primary text-sm py-2 flex items-center gap-2">
+                  <Copy size={14} /> Copy all (for printing)
+                </button>
+                <button
+                  onClick={() => {
+                    if (window.confirm('Dismiss these enrollment links? The codes cannot be shown again. Make sure you copied or printed them first.')) {
+                      setBulkResult(null);
+                    }
+                  }}
+                  className="btn-secondary text-sm py-2"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+            <p className="text-amber-300/80 text-xs mb-4">
+              Shown only once. Open each link only on its own PC — it enrolls that PC’s browser and
+              then stops working. Codes expire {formatDateTime(bulkResult[0].expiresAt)}.
+            </p>
+            <div className="overflow-auto max-h-[32rem]">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-white/40 border-b border-white/10">
+                    <th className="py-2 pr-4 font-medium">Computer</th>
+                    <th className="py-2 pr-4 font-medium">Lab</th>
+                    <th className="py-2 pr-4 font-medium">Status</th>
+                    <th className="py-2 pr-4 font-medium">Enrollment link</th>
+                    <th className="py-2 font-medium text-right">Copy</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bulkResult.map((device) => {
+                    const link = enrollmentLink(device.enrollPath);
+                    return (
+                      <tr key={device.id} className="border-b border-white/5 last:border-0">
+                        <td className="py-2.5 pr-4">
+                          <p className="text-white font-medium">{device.name}</p>
+                          <p className="text-white/40 text-xs font-mono mt-0.5">{device.deviceId}</p>
+                        </td>
+                        <td className="py-2.5 pr-4 text-white/60">{device.labRoom || '—'}</td>
+                        <td className="py-2.5 pr-4 text-white/60 capitalize">{device.status}</td>
+                        <td className="py-2.5 pr-4">
+                          <code className="text-xs font-mono text-indigo-200 break-all">{link}</code>
+                        </td>
+                        <td className="py-2.5 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => copyText(link, `Enrollment link for ${device.name} copied. Open it only on that PC.`)}
+                            className="text-indigo-300 hover:text-indigo-200 text-xs inline-flex items-center gap-1"
+                          >
+                            <Copy size={12} /> Copy link
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         <div className="card">
           <div className="flex items-center justify-between mb-4">

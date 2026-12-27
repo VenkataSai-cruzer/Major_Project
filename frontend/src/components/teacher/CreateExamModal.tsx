@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, BookOpen } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { getApiError } from '../../lib/api';
+import { sectionKey, sectionLabel, type SectionSummary } from '../../lib/seating';
 
 interface Props {
   onClose: () => void;
@@ -18,13 +19,73 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
     pointDeductionPerViolation: 5,
   });
   const [loading, setLoading] = useState(false);
+  // Optional: add registry section(s) right away (timetable slot = this
+  // lab sitting). Skipping is fine — the Candidates page has the picker.
+  const [sections, setSections] = useState<SectionSummary[]>([]);
+  const [sectionsError, setSectionsError] = useState<string | null>(null);
+  const [selectedSections, setSelectedSections] = useState<Set<string>>(new Set());
+  const [timetableSlot, setTimetableSlot] = useState('');
+
+  const loadSections = useCallback(async () => {
+    try {
+      const res = await api.get('/exam/sections');
+      setSections(Array.isArray(res.data.sections) ? res.data.sections : []);
+      setSectionsError(null);
+    } catch (error) {
+      const { status, message } = getApiError(error);
+      if (status !== 401 && status !== 403) {
+        setSectionsError(message || 'Could not load registry sections.');
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSections();
+  }, [loadSections]);
+
+  const toggleSection = (entry: SectionSummary) => {
+    const key = sectionKey(entry);
+    setSelectedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      await api.post('/exam', form);
-      toast.success('Exam created!');
+      const res = await api.post('/exam', form);
+      const examId = res.data?._id || res.data?.id || res.data?.exam?._id || res.data?.exam?.id;
+      const chosen = sections.filter((entry) => selectedSections.has(sectionKey(entry)));
+      if (chosen.length > 0 && examId) {
+        try {
+          const added = await api.post(`/exam/${examId}/candidates/from-sections`, {
+            sections: chosen.map((entry) => ({ classYear: entry.classYear, section: entry.section })),
+            ...(timetableSlot.trim() ? { timetableSlot: timetableSlot.trim() } : {}),
+          });
+          toast.success(
+            `Exam created. ${added.data.assigned} student(s) added from ${chosen.length} section(s) — assign seats from Candidates.`,
+            { duration: 8000 }
+          );
+        } catch (error) {
+          // Exam exists; never make the teacher re-create it. Say exactly
+          // what failed and where to retry.
+          toast.error(
+            `Exam created, but adding section students failed: ${getApiError(error).message} Open the exam’s Candidates page to add sections there.`,
+            { duration: 9000 }
+          );
+        }
+      } else if (chosen.length > 0) {
+        toast.error(
+          'Exam created, but its id was not returned, so section students were not added. Add them from the Candidates page.',
+          { duration: 9000 }
+        );
+      } else {
+        toast.success('Exam created!');
+      }
       onCreated();
     } catch (error) {
       toast.error(getApiError(error).message || 'Failed to create exam');
@@ -45,7 +106,7 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
-        className="card w-full max-w-md"
+        className="card w-full max-w-md max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
@@ -113,6 +174,50 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
               onChange={(e) => setForm({ ...form, pointDeductionPerViolation: Number(e.target.value) })}
               min={0} max={50}
             />
+          </div>
+
+          <div>
+            <label className="text-xs text-white/50 mb-1.5 block">
+              Students from registry (optional)
+            </label>
+            {sectionsError ? (
+              <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
+                <p className="text-red-300 text-xs">{sectionsError} You can still create the exam and add sections later.</p>
+                <button type="button" onClick={loadSections} className="text-red-200 text-xs font-semibold mt-1">
+                  Retry loading sections
+                </button>
+              </div>
+            ) : sections.length === 0 ? (
+              <p className="text-white/30 text-xs">
+                No class/sections in the registry yet — create the exam now, add students later from Candidates.
+              </p>
+            ) : (
+              <>
+                <div className="space-y-1 max-h-36 overflow-y-auto">
+                  {sections.map((entry) => (
+                    <label
+                      key={sectionKey(entry)}
+                      className="flex items-center gap-3 rounded-lg px-3 py-2 cursor-pointer hover:bg-white/5 border border-white/5"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedSections.has(sectionKey(entry))}
+                        onChange={() => toggleSection(entry)}
+                      />
+                      <span className="flex-1 text-white text-sm">{sectionLabel(entry)}</span>
+                      <span className="text-white/40 text-xs">{entry.count} students</span>
+                    </label>
+                  ))}
+                </div>
+                <input
+                  className="input mt-2"
+                  value={timetableSlot}
+                  onChange={(e) => setTimetableSlot(e.target.value)}
+                  placeholder="Timetable slot (optional) — e.g. Mon 10:00 Lab A"
+                  aria-label="Timetable slot"
+                />
+              </>
+            )}
           </div>
 
           <div className="flex gap-3 pt-2">

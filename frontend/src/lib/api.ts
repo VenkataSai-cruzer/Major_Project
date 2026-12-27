@@ -1,4 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import { deviceHeaders } from './device';
 
 const api = axios.create({
   baseURL: '/api',
@@ -36,6 +37,9 @@ const PUBLIC_PATHS = [
   '/register',
   '/account/activate',
   '/account/reset',
+  // Public lab-PC enrollment: must work without a login and never bounce
+  // to a login page when the one-time code is refused.
+  '/device-enroll',
 ];
 
 function loginPathForCurrentPortal(): string {
@@ -52,6 +56,16 @@ function redirectToLogin(): void {
   const target = loginPathForCurrentPortal();
   window.location.assign(`${target}?expired=1`);
 }
+
+// Every request carries this browser's lab-computer enrollment (if any) so
+// the server can enforce lab-only exams. Read fresh per request: enrolling
+// or re-enrolling this PC takes effect without a reload.
+api.interceptors.request.use((config) => {
+  for (const [name, value] of Object.entries(deviceHeaders())) {
+    config.headers.set(name, value);
+  }
+  return config;
+});
 
 api.interceptors.response.use(
   (response) => response,

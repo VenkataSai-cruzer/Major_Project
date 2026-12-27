@@ -36,4 +36,42 @@ describe('StudentCard', () => {
     fireEvent.click(screen.getByRole('button', { name: /submit/i }));
     expect(onForceSubmit).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['active', 'under_review'])(
+    'shows Approve PC transfer for a %s student and calls onApproveTransfer',
+    (status) => {
+      const onApproveTransfer = vi.fn();
+      render(
+        <StudentCard
+          student={{ ...baseStudent, status }}
+          onForceSubmit={vi.fn()}
+          onRelease={vi.fn()}
+          onApproveTransfer={onApproveTransfer}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: /approve pc transfer/i }));
+      expect(onApproveTransfer).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('hides Approve PC transfer once submitted and disables it while pending', () => {
+    const { rerender } = render(
+      <StudentCard
+        student={{ ...baseStudent, status: 'submitted' }}
+        onForceSubmit={vi.fn()}
+        onApproveTransfer={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /approve pc transfer/i })).not.toBeInTheDocument();
+
+    rerender(
+      <StudentCard
+        student={{ ...baseStudent, status: 'active' }}
+        onForceSubmit={vi.fn()}
+        onApproveTransfer={vi.fn()}
+        transferPending
+      />
+    );
+    expect(screen.getByRole('button', { name: /approving transfer/i })).toBeDisabled();
+  });
 });

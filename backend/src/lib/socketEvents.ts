@@ -14,6 +14,10 @@ export const SOCKET_EVENTS = {
 
   TEACHER_JOIN: 'teacher:join',
   EXAM_CONTROL: 'teacher:control',
+  WAITING_JOIN: 'student:waiting_join',
+  LAUNCH_ACK: 'student:launch_ack',
+  EXAM_LAUNCH: 'exam:launch',
+  LAUNCH_STATUS: 'teacher:launch_status',
 
   NEXT_QUESTION: 'exam:question',
   EXAM_START: 'exam:start',
@@ -37,4 +41,10 @@ export const VIOLATION_TYPES = new Set([
   'FULLSCREEN_EXIT',
   'VIEW_SOURCE',
   'KEYBOARD_SHORTCUT',
+  'WINDOWS_KEY',
+  'ALT_TAB',
+  'CLOSE_ATTEMPT',
+  'NEW_TAB_ATTEMPT',
+  'PRINT_ATTEMPT',
+  'MULTI_MONITOR',
 ]);

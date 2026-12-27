@@ -10,6 +10,8 @@ interface ViolationLog {
   violationType: string;
   timestamp: string;
   newScore?: number;
+  newViolationCount?: number;
+  details?: string;
 }
 
 const VIOLATION_ICONS: Record<string, string> = {
@@ -26,6 +28,12 @@ const VIOLATION_ICONS: Record<string, string> = {
   VIEW_SOURCE: '👁️',
   KEYBOARD_SHORTCUT: '⌨️',
   TEXT_SELECTION: '✍️',
+  WINDOWS_KEY: '🪟',
+  ALT_TAB: '🔀',
+  CLOSE_ATTEMPT: '🚪',
+  NEW_TAB_ATTEMPT: '🗂️',
+  PRINT_ATTEMPT: '🖨️',
+  MULTI_MONITOR: '🖥️',
 };
 
 export default function ViolationFeed({ violations }: { violations: ViolationLog[] }) {
@@ -62,6 +70,8 @@ export default function ViolationFeed({ violations }: { violations: ViolationLog
                     </p>
                     <p className="text-red-300/80 text-xs mt-0.5">
                       {v.violationType.replace(/_/g, ' ')}
+                      {typeof v.newViolationCount === 'number' ? ` · warning ${v.newViolationCount}` : ''}
+                      {v.details ? ` · ${v.details}` : ''}
                     </p>
                   </div>
                 </div>

@@ -62,7 +62,23 @@ export async function requireStudentExamDevice(
       return;
     }
 
-    touchDevice(result.device.id);
+    if (result.device.deviceRole === 'console') {
+      logAudit({
+        eventType: 'DEVICE_AUTH_FAILED',
+        actorId: req.user.id,
+        actorRole: 'student',
+        targetUserId: null,
+        ...requestMeta(req),
+        metadata: { channel: 'exam', method: req.method, path: req.path, reason: 'console_device' },
+      });
+      res.status(403).json({
+        error: 'This is the server/console computer. Students cannot write the exam here. Go to your assigned lab PC.',
+        code: 'EXAM_CONSOLE_DEVICE_BLOCKED',
+      });
+      return;
+    }
+    req.device = { id: result.device.id, deviceId: result.device.deviceId, name: result.device.name, labRoom: result.device.labRoom };
+    touchDevice(result.device.id, req.ip ? String(req.ip) : null);
     next();
   } catch {
     res.status(403).json({

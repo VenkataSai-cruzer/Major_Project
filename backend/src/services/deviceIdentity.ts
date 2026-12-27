@@ -28,6 +28,11 @@ export interface DeviceRow {
   approvedAt: string | null;
   revokedAt: string | null;
   lastSeenAt: string | null;
+  enrolledAt: string | null;
+  lastIp: string | null;
+  enrollmentCodeHash: string | null;
+  enrollmentExpiresAt: number | null;
+  deviceRole: 'student' | 'console';
   createdAt: string;
   updatedAt: string;
 }
@@ -42,6 +47,9 @@ export interface DeviceSummary {
   status: DeviceStatus;
   credentialVersion: number;
   lastSeenAt: string | null;
+  enrolledAt: string | null;
+  lastIp: string | null;
+  deviceRole: 'student' | 'console';
   approvedAt: string | null;
   revokedAt: string | null;
   createdAt: string;
@@ -58,6 +66,9 @@ export function toDeviceSummary(row: DeviceRow): DeviceSummary {
     status: row.status,
     credentialVersion: Number(row.credentialVersion) || 1,
     lastSeenAt: row.lastSeenAt ?? null,
+    enrolledAt: row.enrolledAt ?? null,
+    lastIp: row.lastIp ?? null,
+    deviceRole: row.deviceRole === 'console' ? 'console' : 'student',
     approvedAt: row.approvedAt ?? null,
     revokedAt: row.revokedAt ?? null,
     createdAt: row.createdAt,
@@ -65,13 +76,36 @@ export function toDeviceSummary(row: DeviceRow): DeviceSummary {
   };
 }
 
+export type DeviceEnforcementMode = 'auto' | 'on' | 'off';
+
+export function getDeviceEnforcementMode(): DeviceEnforcementMode {
+  try {
+    const row = db.prepare("SELECT value FROM lab_settings WHERE key = 'deviceEnforcementMode'").get() as
+      | { value: string } | undefined;
+    if (row?.value === 'on' || row?.value === 'off') return row.value;
+  } catch { /* pre-018 database */ }
+  return 'auto';
+}
+
+export function setDeviceEnforcementMode(mode: DeviceEnforcementMode): void {
+  db.prepare(
+    `INSERT INTO lab_settings (key, value, updatedAt) VALUES ('deviceEnforcementMode', ?, datetime('now'))
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updatedAt = datetime('now')`
+  ).run(mode);
+}
+
 /**
- * Device verification is active once any computer exists in the inventory.
- * Revoked records are retained, so revoking the last approved computer cannot
- * silently disable the check.
+ * Device verification (auto mode) activates once a computer is approved (or
+ * was approved and later revoked — revoking the last computer must not
+ * silently disable the check). Pending bulk-created computers do NOT activate
+ * it, so an admin can create 70 PCs and enroll them before enforcement bites.
+ * Admin may force 'on' (even with zero approved) or 'off' (pilot/rollback).
  */
 export function isDeviceEnforcementActive(): boolean {
-  return !!db.prepare('SELECT 1 AS present FROM lab_devices LIMIT 1').get();
+  const mode = getDeviceEnforcementMode();
+  if (mode === 'on') return true;
+  if (mode === 'off') return false;
+  return !!db.prepare("SELECT 1 AS present FROM lab_devices WHERE status IN ('approved','revoked') LIMIT 1").get();
 }
 
 export type DeviceAuthResult =
@@ -111,6 +145,10 @@ export async function authenticateDeviceCredentials(
 }
 
 /** Record successful proof-of-credential activity. */
-export function touchDevice(deviceRowId: string): void {
-  db.prepare("UPDATE lab_devices SET lastSeenAt = datetime('now') WHERE id = ?").run(deviceRowId);
+export function touchDevice(deviceRowId: string, ip?: string | null): void {
+  if (ip) {
+    db.prepare("UPDATE lab_devices SET lastSeenAt = datetime('now'), lastIp = ? WHERE id = ?").run(ip.slice(0,64), deviceRowId);
+  } else {
+    db.prepare("UPDATE lab_devices SET lastSeenAt = datetime('now') WHERE id = ?").run(deviceRowId);
+  }
 }
