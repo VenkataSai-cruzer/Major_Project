@@ -22,6 +22,8 @@ import studentRoutes from './routes/students';
 import adminRoutes from './routes/admin';
 import uploadRoutes from './routes/upload';
 import certificateRoutes from './routes/certificate';
+import deviceEnrollRoutes from './routes/deviceEnroll';
+import agentRoutes from './routes/agent';
 import infrastructureRoutes from './infrastructure/router';
 import { authenticate, requireTeacher } from './middleware/auth';
 import { setupSocketHandlers } from './socket/handlers';
@@ -101,12 +103,32 @@ export function createApp(): express.Express {
   app.use('/api/students', studentRoutes);
   app.use('/api/upload', uploadRoutes);
   app.use('/api/certificate', certificateRoutes);
+  // Phase 3 lab-PC enrollment (public one-time code) + device status.
+  app.use('/api', deviceEnrollRoutes);
+  // SecureAssess Lab Agent: enroll/heartbeat/commands/update + browser handoff.
+  app.use('/api', agentRoutes);
   // Admin-only infrastructure plane. Authentication and role checks are applied
   // inside the router, so teachers and students receive 403 from the backend.
   app.use('/api/infrastructure', infrastructureRoutes);
 
+  // Health + version: admin opens /api/health after an update to confirm the
+  // new build is live on the lab server (all 70 PCs then get it on refresh).
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', db: 'sqlite', timestamp: new Date().toISOString() });
+    let dbOk = false;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const database = require('./db/database').default;
+      dbOk = !!database.prepare('SELECT 1 AS ok').get();
+    } catch { dbOk = false; }
+    res.json({
+      status: dbOk ? 'ok' : 'degraded',
+      db: dbOk ? 'sqlite-ok' : 'sqlite-error',
+      version: process.env.APP_VERSION || '1.0.0',
+      commit: process.env.GIT_COMMIT || null,
+      nodeEnv: process.env.NODE_ENV || 'development',
+      uptimeSeconds: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
   });
 
   app.use('/api', (_req, res) => {
@@ -130,7 +152,19 @@ export function createApp(): express.Express {
   };
 
   if (fs.existsSync(path.join(clientDist, 'index.html'))) {
-    app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
+    // Auto-update for 70 lab PCs: HTML shells are never cached (refresh =
+    // new version from the lab server); hashed asset files may cache forever
+    // because their filename changes with every build.
+    app.use(
+      express.static(clientDist, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+          else if (/\.[a-f0-9]{8,}\./.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          else res.setHeader('Cache-Control', 'no-cache');
+        },
+      })
+    );
     app.get('*', (req: Request, res: Response, next: NextFunction) => {
       // API, uploads and socket traffic are never answered with the SPA shell.
       if (
@@ -142,6 +176,7 @@ export function createApp(): express.Express {
         return;
       }
       const shell = path.join(clientDist, shellFor(req.path));
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(fs.existsSync(shell) ? shell : path.join(clientDist, 'index.html'));
     });
   }

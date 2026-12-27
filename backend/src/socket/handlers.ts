@@ -5,6 +5,7 @@ import { ACCESS_COOKIE, readCookie, verifyAccessToken } from '../services/tokens
 import { SOCKET_EVENTS, VIOLATION_TYPES } from '../lib/socketEvents';
 import { getNextQuestion, nextLevelAfterAnswer } from '../services/adaptiveEngine';
 import {
+  bindSessionDevice,
   claimLease,
   ensureServedQuestion,
   refreshLease,
@@ -22,6 +23,19 @@ import { parseTimestamp } from '../services/examTiming';
 import { isExamNetworkAllowed } from '../middleware/examNetwork';
 import { isLabWorkstationHeaders } from '../middleware/labWorkstation';
 import { normalizeIp } from '../utils/cidr';
+import { checkSeatGate, moveSeatAssignment } from '../services/seating';
+import {
+  allPresence,
+  isLaunchedNotStarted,
+  launchStateForStudent,
+  launchStatus,
+  recordLaunchAck,
+  registerPresence,
+  unregisterPresence,
+  updatePresenceExam,
+} from '../services/launch';
+import { queueCloseForExam, queueLaunchForExam } from '../services/agent';
+import { isEligibleStudent } from '../services/examGuard';
 import {
   DEVICE_CREDENTIAL_HEADER,
   DEVICE_ID_HEADER,
@@ -49,7 +63,7 @@ interface ConnectedStudent {
 
 const connectedStudents = new Map<string, ConnectedStudent>();
 
-const CONTROL_ACTIONS = new Set(['start', 'pause', 'resume', 'stop', 'force_submit']);
+const CONTROL_ACTIONS = new Set(['launch', 'start', 'pause', 'resume', 'stop', 'force_submit']);
 
 function socketUser(socket: { data: Record<string, unknown> }): SocketUser {
   return socket.data.user as SocketUser;
@@ -225,10 +239,13 @@ export function setupSocketHandlers(io: Server): void {
       }
     }
 
-    if (row.role === 'student' && isDeviceEnforcementActive()) {
+    const hasDeviceProof = !!(socket.handshake.headers[DEVICE_ID_HEADER] || socket.handshake.auth?.deviceId);
+    if ((row.role === 'student' && isDeviceEnforcementActive()) || (row.role !== 'student' && hasDeviceProof)) {
+      // Browsers cannot set headers on a WebSocket handshake, so the student
+      // app also sends device proof in handshake auth; headers win if present.
       authenticateDeviceCredentials(
-        socket.handshake.headers[DEVICE_ID_HEADER],
-        socket.handshake.headers[DEVICE_CREDENTIAL_HEADER]
+        socket.handshake.headers[DEVICE_ID_HEADER] || socket.handshake.auth?.deviceId,
+        socket.handshake.headers[DEVICE_CREDENTIAL_HEADER] || socket.handshake.auth?.deviceCredential
       )
         .then((result) => {
           if (!result.ok) {
@@ -245,9 +262,17 @@ export function setupSocketHandlers(io: Server): void {
             return;
           }
 
+          if (row.role === 'student' && result.device.deviceRole === 'console') {
+            next(new Error('EXAM_CONSOLE_DEVICE_BLOCKED'));
+            return;
+          }
+          if (row.role !== 'student' && result.device.deviceRole === 'student') {
+            next(new Error('STAFF_ON_STUDENT_PC'));
+            return;
+          }
           socket.data.deviceDbId = result.device.id;
           socket.data.deviceId = result.device.deviceId;
-          touchDevice(result.device.id);
+          touchDevice(result.device.id, normalizeIp(socket.handshake.address || '') || null);
           next();
         })
         .catch(() => next(new Error('DEVICE_UNAUTHORIZED')));
@@ -306,7 +331,45 @@ export function setupSocketHandlers(io: Server): void {
           }
         };
 
-        if (action === 'start') {
+        if (action === 'launch') {
+          // Teacher launch command: student PCs with the waiting page open
+          // go full-window with identity + exam details. No session and no
+          // question exists until Start; PCs without the page open are
+          // reported as not-open/offline, never assumed launched.
+          if (exam.status === 'completed') {
+            socket.emit('control:error', { code: 'EXAM_NOT_ACTIVE' });
+            return;
+          }
+          if (exam.startedAt) {
+            socket.emit('control:error', { code: 'EXAM_ALREADY_STARTED' });
+            return;
+          }
+          const missingLevels = missingDifficultyLevels(examId);
+          if (missingLevels.length > 0) {
+            socket.emit('control:error', { code: 'EXAM_TOO_FEW_QUESTIONS', missingLevels });
+            return;
+          }
+          // Launch also activates a draft exam (room opens, exam not started).
+          db.prepare(
+            `UPDATE exams SET status = 'active', launchedAt = COALESCE(launchedAt, ?), launchedBy = ? WHERE id = ?`
+          ).run(new Date().toISOString(), user.id, examId);
+          const launchedExam = db.prepare('SELECT * FROM exams WHERE id = ?').get(examId) as any;
+          let sent = 0;
+          for (const entry of allPresence()) {
+            if (!isEligibleStudent(examId, entry.userId)) continue;
+            io.to(entry.socketId).emit(
+              SOCKET_EVENTS.EXAM_LAUNCH,
+              launchStateForStudent(launchedExam, entry.userId, entry.deviceDbId)
+            );
+            sent += 1;
+          }
+          // Lab Agent PCs get a queued launch command too, so the exam
+          // window opens even when the browser was closed. Acks/errors come
+          // back per PC in launch status; nothing is assumed launched.
+          const agentQueued = queueLaunchForExam(examId);
+          io.to('teachers').emit(SOCKET_EVENTS.LAUNCH_STATUS, launchStatus(launchedExam));
+          console.log(`🚀 Exam ${examId} launch sent to ${sent} open student page(s), queued for ${agentQueued} agent PC(s)`);
+        } else if (action === 'start') {
           const missingLevels = missingDifficultyLevels(examId);
           if (missingLevels.length > 0) {
             socket.emit('control:error', { code: 'EXAM_TOO_FEW_QUESTIONS', missingLevels });
@@ -364,6 +427,8 @@ export function setupSocketHandlers(io: Server): void {
               WHERE examId=? AND status IN ('active','under_review','pending')`
           ).run(new Date().toISOString(), examId);
           emitToExamStudents(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'stopped' });
+          // Lab Agent closes the exam window and returns PCs to the desktop.
+          queueCloseForExam(examId);
         } else if (action === 'force_submit') {
           const targetStudentId = typeof data?.targetStudentId === 'string' ? data.targetStudentId : '';
           if (!targetStudentId) {
@@ -402,6 +467,50 @@ export function setupSocketHandlers(io: Server): void {
     // ─── STUDENT ────────────────────────────────────────────────────────────
     if (user.role === 'student') {
       socket.join('students');
+      registerPresence({
+        socketId: socket.id,
+        userId: user.id,
+        deviceDbId: (socket.data.deviceDbId as string | undefined) ?? null,
+        examId: null,
+        connectedAt: Date.now(),
+      });
+
+      // Waiting/listener page announces itself. If the teacher already
+      // launched, this PC gets the launch screen immediately (late join /
+      // refresh / retry), still with no Start until teacher Start.
+      socket.on(SOCKET_EVENTS.WAITING_JOIN, (data: any) => {
+        if (!guardStudentNetwork(socket, SOCKET_EVENTS.WAITING_JOIN)) return;
+        const examId = typeof data?.examId === 'string' ? data.examId : '';
+        if (!examId || !isEligibleStudent(examId, user.id)) return;
+        updatePresenceExam(socket.id, examId);
+        const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(examId) as any;
+        if (exam?.launchedAt && !exam.startedAt) {
+          socket.emit(
+            SOCKET_EVENTS.EXAM_LAUNCH,
+            launchStateForStudent(exam, user.id, socket.data.deviceDbId as string | undefined)
+          );
+        }
+        if (exam) io.to('teachers').emit(SOCKET_EVENTS.LAUNCH_STATUS, launchStatus(exam));
+      });
+
+      socket.on(SOCKET_EVENTS.LAUNCH_ACK, (data: any) => {
+        if (!guardStudentNetwork(socket, SOCKET_EVENTS.LAUNCH_ACK)) return;
+        const examId = typeof data?.examId === 'string' ? data.examId : '';
+        if (!examId) return;
+        const ok = recordLaunchAck(
+          examId,
+          user.id,
+          socket.data.deviceDbId as string | undefined,
+          data?.fullscreen === true
+        );
+        if (!ok) {
+          socket.emit('launch:error', { code: 'EXAM_NOT_LAUNCHED' });
+          return;
+        }
+        socket.emit('exam:launch_ack_ok', { examId });
+        const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(examId) as any;
+        if (exam) io.to('teachers').emit(SOCKET_EVENTS.LAUNCH_STATUS, launchStatus(exam));
+      });
 
       // A student socket may never perform staff actions.
       socket.on(SOCKET_EVENTS.EXAM_CONTROL, () => forbid(socket));
@@ -429,6 +538,12 @@ export function setupSocketHandlers(io: Server): void {
           forbid(socket);
           return;
         }
+        const joinExam = db.prepare('SELECT launchedAt, startedAt FROM exams WHERE id = ?').get(session.examId) as any;
+        if (joinExam && isLaunchedNotStarted(joinExam)) {
+          // Launched screen only: no question is served before teacher Start.
+          socket.emit('session:error', { code: 'EXAM_NOT_STARTED' });
+          return;
+        }
         if (['submitted', 'disqualified'].includes(session.status)) {
           socket.emit(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'complete' });
           return;
@@ -449,6 +564,48 @@ export function setupSocketHandlers(io: Server): void {
           return;
         }
 
+        if (!session.transferApprovedAt) {
+          const seat = checkSeatGate(session.examId, user.id, socket.data.deviceDbId as string | undefined);
+          if (!seat.ok) {
+            socket.emit('session:error', { code: seat.code, message: seat.error });
+            return;
+          }
+        }
+        const bind = bindSessionDevice(session, socket.data.deviceDbId as string | undefined);
+        if (!bind.ok) {
+          logAudit({
+            eventType: 'DEVICE_AUTH_FAILED',
+            actorId: user.id,
+            actorRole: 'student',
+            targetUserId: null,
+            ip: normalizeIp(socket.handshake.address || '') || null,
+            userAgent: handshakeUserAgent(socket),
+            metadata: { channel: 'socket', event: 'join', reason: 'device_mismatch', sessionId: session.id },
+          });
+          io.to('teachers').emit('teacher:security_alert', {
+            type: 'DEVICE_MISMATCH',
+            studentId: user.id,
+            studentName: user.name,
+            rollNo: user.rollNo,
+            sessionId: session.id,
+            examId: session.examId,
+            timestamp: new Date().toISOString(),
+          });
+          socket.emit('session:error', { code: bind.code });
+          return;
+        }
+        if (bind.transferred) {
+          if (socket.data.deviceDbId) moveSeatAssignment(session.examId, user.id, socket.data.deviceDbId as string);
+          logAudit({
+            eventType: 'EXAM_CONTROL',
+            actorId: user.id,
+            actorRole: 'student',
+            targetUserId: null,
+            ip: normalizeIp(socket.handshake.address || '') || null,
+            userAgent: handshakeUserAgent(socket),
+            metadata: { examId: session.examId, action: 'device_transfer_completed', sessionId: session.id },
+          });
+        }
         const oldSocketLive = !!(
           session.leaseSocketId && connectedStudents.has(session.leaseSocketId)
         );
@@ -597,6 +754,7 @@ export function setupSocketHandlers(io: Server): void {
 
         io.to('teachers').emit(SOCKET_EVENTS.VIOLATION_ALERT, {
           ...violation,
+          examId: session.examId,
           newViolationCount: newCount,
           newScore,
           status: newStatus,
@@ -814,6 +972,7 @@ export function setupSocketHandlers(io: Server): void {
       });
 
       socket.on('disconnect', () => {
+        unregisterPresence(socket.id);
         const sdata = connectedStudents.get(socket.id);
         if (sdata) {
           shortenLeaseOnDisconnect(sdata.sessionId, socket.id);

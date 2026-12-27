@@ -187,7 +187,14 @@ export function examQuestionCount(examId: string): number {
  * - the same type within 10s = repeat of the same incident.
  * Anything else is a new incident and counts normally.
  */
-export const FOCUS_LOSS_TYPES = new Set(['TAB_SWITCH', 'WINDOW_BLUR', 'FULLSCREEN_EXIT']);
+export const FOCUS_LOSS_TYPES = new Set([
+  'TAB_SWITCH',
+  'WINDOW_BLUR',
+  'FULLSCREEN_EXIT',
+  'ALT_TAB',
+  'WINDOWS_KEY',
+  'CLOSE_ATTEMPT',
+]);
 export const VIOLATION_INCIDENT_WINDOW_MS = 5_000;
 export const VIOLATION_REPEAT_WINDOW_MS = 10_000;
 
@@ -202,6 +209,10 @@ export function isDuplicateViolation(
   // network/server spacing: on a slow lab network those events can arrive
   // more than the time window apart and must still count once.
   if (incidentId && violations.some((v) => v.incidentId === incidentId)) return true;
+  // A different incidentId is a different physical incident (e.g. Windows
+  // key, then Alt+Tab a second later): the time-window fallback below must
+  // not merge it into the previous one.
+  if (incidentId) return false;
   const last = violations[violations.length - 1];
   if (!last?.timestamp) return false;
   const lastAt = Date.parse(last.timestamp);
@@ -228,4 +239,59 @@ export function examMaxMarks(examId: string): number {
     .prepare('SELECT COALESCE(SUM(points), 0) AS total FROM questions WHERE examId = ?')
     .get(examId) as { total: number };
   return Number(row.total) || 0;
+}
+
+/**
+ * Phase 3 device binding: one student session = one lab computer.
+ * - Unbound session binds to the presenting approved computer.
+ * - Same computer: crash/refresh resume.
+ * - Different computer: blocked (EXAM_DEVICE_MISMATCH) unless a teacher has
+ *   approved a transfer, in which case the session rebinds, the old window
+ *   lease is killed, and answers/deadline are untouched (spare-PC path).
+ * When device enforcement is off / no device presented (legacy), no binding.
+ */
+export type DeviceBindResult =
+  | { ok: true; transferred: boolean }
+  | { ok: false; code: 'EXAM_DEVICE_MISMATCH' };
+
+export function bindSessionDevice(session: SessionRow, deviceDbId: string | null | undefined): DeviceBindResult {
+  if (!deviceDbId) return { ok: true, transferred: false };
+  // Copied-credential containment: one computer cannot host two live exam
+  // sessions at once. A second student presenting the same device proof
+  // while the first session's lease is fresh is blocked.
+  const otherLive = db
+    .prepare(
+      `SELECT id FROM exam_sessions
+        WHERE deviceDbId = ? AND id != ? AND status = 'active'
+          AND leaseExpiresAt IS NOT NULL AND leaseExpiresAt > ? LIMIT 1`
+    )
+    .get(deviceDbId, session.id, Date.now()) as { id: string } | undefined;
+  if (otherLive) return { ok: false, code: 'EXAM_DEVICE_MISMATCH' };
+  const bound = (session as any).deviceDbId as string | null | undefined;
+  if (!bound) {
+    db.prepare('UPDATE exam_sessions SET deviceDbId = ? WHERE id = ?').run(deviceDbId, session.id);
+    (session as any).deviceDbId = deviceDbId;
+    return { ok: true, transferred: false };
+  }
+  if (bound === deviceDbId) return { ok: true, transferred: false };
+  if ((session as any).transferApprovedAt) {
+    db.prepare(
+      `UPDATE exam_sessions
+          SET deviceDbId = ?, transferApprovedAt = NULL, transferApprovedBy = NULL,
+              leaseAuthSessionId = NULL, leaseSocketId = NULL, leaseExpiresAt = NULL
+        WHERE id = ?`
+    ).run(deviceDbId, session.id);
+    (session as any).deviceDbId = deviceDbId;
+    (session as any).transferApprovedAt = null;
+    session.leaseAuthSessionId = null;
+    session.leaseSocketId = null;
+    session.leaseExpiresAt = null;
+    return { ok: true, transferred: true };
+  }
+  return { ok: false, code: 'EXAM_DEVICE_MISMATCH' };
+}
+
+/** Read-only check for answer/session paths: bound session, wrong computer. */
+export function sessionDeviceMismatch(session: { deviceDbId?: string | null }, deviceDbId: string | null | undefined): boolean {
+  return !!deviceDbId && !!session.deviceDbId && session.deviceDbId !== deviceDbId;
 }

@@ -16,3 +16,7 @@ export function disconnectUserSockets(userId: string): void {
     }
   }
 }
+
+export function getSocketServer(): Server | null {
+  return ioInstance;
+}

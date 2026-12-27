@@ -1,0 +1,17 @@
+{
+  "bin": {
+    "secureassess-lab-agent": "src/cli.js"
+  },
+  "description": "SecureAssess Lab Agent - launches the exam window on student lab PCs when the teacher presses Launch, even if the browser is closed.",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "src/cli.js",
+  "name": "secureassess-lab-agent",
+  "private": true,
+  "scripts": {
+    "start": "node src/cli.js run",
+    "test": "node --test test/agent.test.js"
+  },
+  "version": "1.0.0"
+}

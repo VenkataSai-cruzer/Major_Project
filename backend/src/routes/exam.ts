@@ -11,8 +11,10 @@ import {
   expireSessionIfNeeded,
 } from '../services/examTiming';
 import { canManageExam } from '../services/examAccess';
-import { claimLease, ensureServedQuestion, examControlState, examMaxMarks, examQuestionCount, isEligibleStudent, missingDifficultyLevels, refreshLease, setServedQuestion } from '../services/examGuard';
+import { bindSessionDevice, claimLease, ensureServedQuestion, sessionDeviceMismatch, examControlState, examMaxMarks, examQuestionCount, isEligibleStudent, missingDifficultyLevels, refreshLease, setServedQuestion } from '../services/examGuard';
 import { getNextQuestion, nextLevelAfterAnswer } from '../services/adaptiveEngine';
+import { checkSeatGate, moveSeatAssignment } from '../services/seating';
+import { isLaunchedNotStarted, launchStateForStudent, launchStatus } from '../services/launch';
 import { applyScoreDelta, normalizeNegativeMarking, pointsForAnswer } from '../services/scoring';
 import {
   ExamSettingsError,
@@ -235,6 +237,13 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, requireL
     return;
   }
 
+  if (sessionDeviceMismatch(session, req.device?.id)) {
+    res.status(409).json({
+      error: 'This examination is bound to another lab computer. Ask your teacher to approve a PC transfer.',
+      code: 'EXAM_DEVICE_MISMATCH',
+    });
+    return;
+  }
   const lease = claimLease(session, req.sessionId);
   if (!lease.ok) {
     res.status(409).json({
@@ -486,6 +495,16 @@ router.post('/:id/session/start', authenticate, requireStudent, requireLabWorkst
   // Waiting-room gate: a NEW session (and its timer) starts only after the
   // teacher presses Start, or once the scheduled window opens. Resuming an
   // existing session is always allowed (crash/spare-system recovery).
+  if (isLaunchedNotStarted(exam)) {
+    // Teacher launched the room but has not pressed Start: identity screen
+    // only. No session, no timer, no question — even if the schedule opened.
+    res.status(409).json({
+      error: 'Your teacher has not started this examination yet. Please wait.',
+      code: 'EXAM_NOT_STARTED',
+      serverTime: new Date().toISOString(),
+    });
+    return;
+  }
   if (!session) {
     const scheduleOpen =
       !!exam.scheduledStartAt && Date.parse(exam.scheduledStartAt) <= Date.now();
@@ -537,6 +556,51 @@ router.post('/:id/session/start', authenticate, requireStudent, requireLabWorkst
     session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(session.id);
   }
 
+  // Anti-proxy seating gate: assigned PC + invigilator approval, when a
+  // seating plan exists. A teacher-approved transfer bypasses wrong-PC once
+  // (the spare PC becomes the assigned PC below).
+  if (!session.transferApprovedAt) {
+    const seat = checkSeatGate(exam.id, req.user!.id, req.device?.id);
+    if (!seat.ok) {
+      logAudit({
+        eventType: 'DEVICE_AUTH_FAILED',
+        actorId: req.user!.id,
+        actorRole: 'student',
+        targetUserId: null,
+        ...requestMeta(req),
+        metadata: { examId: exam.id, action: 'seat_gate_blocked', reason: seat.code, sessionId: session.id },
+      });
+      res.status(409).json({ error: seat.error, code: seat.code });
+      return;
+    }
+  }
+  const bind = bindSessionDevice(session, req.device?.id);
+  if (!bind.ok) {
+    logAudit({
+      eventType: 'DEVICE_AUTH_FAILED',
+      actorId: req.user!.id,
+      actorRole: 'student',
+      targetUserId: null,
+      ...requestMeta(req),
+      metadata: { examId: exam.id, action: 'device_mismatch_blocked', sessionId: session.id, deviceId: req.device?.deviceId ?? null },
+    });
+    res.status(409).json({
+      error: 'This examination is bound to another lab computer. Ask your teacher to approve a PC transfer.',
+      code: bind.code,
+    });
+    return;
+  }
+  if (bind.transferred) {
+    if (req.device?.id) moveSeatAssignment(exam.id, req.user!.id, req.device.id);
+    logAudit({
+      eventType: 'EXAM_CONTROL',
+      actorId: req.user!.id,
+      actorRole: 'student',
+      targetUserId: null,
+      ...requestMeta(req),
+      metadata: { examId: exam.id, action: 'device_transfer_completed', sessionId: session.id, deviceId: req.device?.deviceId ?? null },
+    });
+  }
   const lease = claimLease(session, req.sessionId);
   if (!lease.ok) {
     logAudit({
@@ -574,6 +638,40 @@ router.post('/:id/session/start', authenticate, requireStudent, requireLabWorkst
   });
 });
 
+// POST /api/exam/session/:sessionId/approve-transfer — assigned teacher/admin.
+// Student PC failed: teacher approves, student logs in on a spare lab PC and
+// the same session (answers + deadline) rebinds to that computer on start/join.
+router.post('/session/:sessionId/approve-transfer', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
+  const session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(req.params.sessionId) as any;
+  if (!session) {
+    res.status(404).json({ error: 'Session not found.', code: 'NOT_FOUND' });
+    return;
+  }
+  const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(session.examId) as any;
+  if (!exam || !canManageExam(req.user, exam)) {
+    res.status(403).json({ error: 'You can only manage your own examinations.', code: 'FORBIDDEN' });
+    return;
+  }
+  if (['submitted', 'disqualified'].includes(session.status)) {
+    res.status(409).json({ error: 'Session already ended.', code: 'INVALID_STATE' });
+    return;
+  }
+  db.prepare(
+    `UPDATE exam_sessions SET transferApprovedAt = datetime('now'), transferApprovedBy = ?,
+            leaseAuthSessionId = NULL, leaseSocketId = NULL, leaseExpiresAt = NULL
+      WHERE id = ?`
+  ).run(req.user!.id, session.id);
+  logAudit({
+    eventType: 'EXAM_CONTROL',
+    actorId: req.user!.id,
+    actorRole: req.user!.role,
+    targetUserId: session.studentId,
+    ...requestMeta(req),
+    metadata: { examId: session.examId, action: 'device_transfer_approved', sessionId: session.id },
+  });
+  res.json({ ok: true, transferApproved: true, sessionId: session.id });
+});
+
 // POST /api/exam/session/:sessionId/release — assigned teacher or admin only.
 // The only way an under_review session becomes active again.
 router.post('/session/:sessionId/release', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
@@ -608,6 +706,38 @@ router.post('/session/:sessionId/release', authenticate, requireTeacher, (req: A
   });
   const updated = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(session.id);
   res.json(withId(updated));
+});
+
+// GET /api/exam/:id/launch-state — student identity + exam details for the
+// launched full-window screen. Never contains questions; canStart is false
+// until teacher Start (and identity approval, when seating exists).
+router.get('/:id/launch-state', authenticate, requireStudent, requireLabWorkstation, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
+  const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(req.params.id) as any;
+  if (!exam) {
+    res.status(404).json({ error: 'Exam not found.', code: 'NOT_FOUND' });
+    return;
+  }
+  if (exam.status !== 'active' || !isEligibleStudent(exam.id, req.user!.id)) {
+    res.status(403).json({ error: 'You are not assigned to this examination.', code: 'EXAM_UNASSIGNED' });
+    return;
+  }
+  res.json(launchStateForStudent(exam, req.user!.id, req.device?.id));
+});
+
+// GET /api/exam/:id/launch-status — teacher per-PC launch counts + rows:
+// launched (acked) / waiting page open / not open or offline. A closed
+// browser cannot be launched by the server, so it is reported, not assumed.
+router.get('/:id/launch-status', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
+  const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(req.params.id) as any;
+  if (!exam) {
+    res.status(404).json({ error: 'Exam not found.', code: 'NOT_FOUND' });
+    return;
+  }
+  if (!canManageExam(req.user, exam)) {
+    res.status(403).json({ error: 'You can only manage your own examinations.', code: 'FORBIDDEN' });
+    return;
+  }
+  res.json(launchStatus(exam));
 });
 
 // GET /api/exam/:id — authenticated; sanitized and active-only for students

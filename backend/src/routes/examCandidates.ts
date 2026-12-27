@@ -4,6 +4,32 @@ import db from '../db/database';
 import { authenticate, requireTeacher, AuthRequest } from '../middleware/auth';
 import { logAudit, requestMeta } from '../services/audit';
 import { canManageExam } from '../services/examAccess';
+import multer from 'multer';
+import {
+  SeatingError,
+  approveAllIdentities,
+  approveIdentity,
+  assignSeats,
+  getSeatAssignment,
+  listSeatAssignments,
+} from '../services/seating';
+import { importStudentsCsv } from '../services/studentImport';
+import { requireStudentExamDevice } from '../middleware/deviceAuth';
+import { requireLabWorkstation } from '../middleware/labWorkstation';
+import { requireStudentExamNetwork } from '../middleware/examNetwork';
+import { requireStudent } from '../middleware/auth';
+
+const csvUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
+
+function manageExamOrFail(req: AuthRequest, res: Response) {
+  const exam = readExam(req.params.examId);
+  if (!exam) { fail(res, 404, 'Exam not found.', 'NOT_FOUND'); return null; }
+  if (!canManageExam(req.user, exam)) {
+    fail(res, 403, 'You can only manage your own examinations.', 'FORBIDDEN');
+    return null;
+  }
+  return exam;
+}
 
 /**
  * Candidate assignment for an examination.
@@ -460,5 +486,198 @@ router.delete(
     });
   }
 );
+
+
+/** POST /api/exam/:examId/candidates/import-csv — bulk import + assign. */
+router.post(
+  '/:examId/candidates/import-csv',
+  authenticate,
+  requireTeacher,
+  csvUpload.single('file'),
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    const exam = manageExamOrFail(req, res);
+    if (!exam) return;
+    const csvText = req.file ? req.file.buffer.toString('utf8') : String(req.body?.csvText || '');
+    if (!csvText.trim()) {
+      fail(res, 400, 'Provide a CSV file or csvText.', 'VALIDATION_ERROR');
+      return;
+    }
+    try {
+      const result = await importStudentsCsv(csvText, req.user!.id);
+      const insert = db.prepare(
+        'INSERT OR IGNORE INTO exam_candidate_eligibilities (id, examId, studentId, assignedBy) VALUES (?,?,?,?)'
+      );
+      for (const student of result.students) insert.run(uuid(), exam.id, student.studentId, req.user!.id);
+      logAudit({
+        eventType: 'CANDIDATE_IMPORT_COMPLETED',
+        actorId: req.user!.id,
+        actorRole: req.user!.role,
+        targetUserId: null,
+        ...requestMeta(req),
+        metadata: { examId: exam.id, ...result.summary },
+      });
+      res.status(201).json(result);
+    } catch (error: any) {
+      fail(res, error?.status || 400, error?.message || 'Import failed.', error?.code || 'VALIDATION_ERROR');
+    }
+  }
+);
+
+/** POST /api/exam/:examId/seating/assign — shuffle or roll-number order. */
+router.post('/:examId/seating/assign', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
+  const exam = manageExamOrFail(req, res);
+  if (!exam) return;
+  const mode = req.body?.mode;
+  if (mode !== 'shuffle' && mode !== 'roll') {
+    fail(res, 400, 'Mode must be shuffle or roll.', 'VALIDATION_ERROR');
+    return;
+  }
+  try {
+    const assignments = assignSeats(exam.id, mode, typeof req.body?.labRoom === 'string' ? req.body.labRoom.trim() || undefined : undefined);
+    logAudit({
+      eventType: 'EXAM_CONTROL',
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      targetUserId: null,
+      ...requestMeta(req),
+      metadata: { examId: exam.id, action: 'seating_assigned', mode, count: assignments.length },
+    });
+    res.json({ mode, assignments });
+  } catch (error) {
+    if (error instanceof SeatingError) { fail(res, error.status, error.message, error.code); return; }
+    fail(res, 500, 'Seating assignment failed.', 'INTERNAL_ERROR');
+  }
+});
+
+/** GET /api/exam/:examId/seating — invigilator seating list. */
+router.get('/:examId/seating', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
+  const exam = manageExamOrFail(req, res);
+  if (!exam) return;
+  const assignments = listSeatAssignments(exam.id);
+  res.json({ mode: assignments[0]?.mode ?? null, assignments });
+});
+
+/** POST identity approval: per student + bulk. */
+router.post('/:examId/seating/:studentId/approve-identity', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
+  const exam = manageExamOrFail(req, res);
+  if (!exam) return;
+  if (!approveIdentity(exam.id, req.params.studentId, req.user!.id)) {
+    fail(res, 404, 'No seat assignment for this student.', 'NOT_FOUND');
+    return;
+  }
+  logAudit({
+    eventType: 'EXAM_CONTROL',
+    actorId: req.user!.id,
+    actorRole: req.user!.role,
+    targetUserId: req.params.studentId,
+    ...requestMeta(req),
+    metadata: { examId: exam.id, action: 'identity_approved' },
+  });
+  res.json({ ok: true, identityApproved: true });
+});
+
+router.post('/:examId/seating/approve-all', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
+  const exam = manageExamOrFail(req, res);
+  if (!exam) return;
+  const approved = approveAllIdentities(exam.id, req.user!.id);
+  logAudit({
+    eventType: 'EXAM_CONTROL',
+    actorId: req.user!.id,
+    actorRole: req.user!.role,
+    targetUserId: null,
+    ...requestMeta(req),
+    metadata: { examId: exam.id, action: 'identity_approved_all', approved },
+  });
+  res.json({ ok: true, approved });
+});
+
+/** GET /api/exam/:examId/my-seat — student identity card + seat status. */
+router.get(
+  '/:examId/my-seat',
+  authenticate,
+  requireStudent,
+  requireLabWorkstation,
+  requireStudentExamNetwork,
+  requireStudentExamDevice,
+  (req: AuthRequest, res: Response): void => {
+    const assignment = getSeatAssignment(req.params.examId, req.user!.id);
+    if (!assignment) {
+      res.json({ assigned: false, code: 'SEAT_NOT_ASSIGNED' });
+      return;
+    }
+    const onAssignedPc = !!req.device && req.device.id === assignment.deviceDbId;
+    res.json({
+      assigned: true,
+      seatNo: assignment.seatNo,
+      deviceId: assignment.deviceId,
+      deviceName: assignment.deviceName,
+      labRoom: assignment.labRoom,
+      name: assignment.name,
+      rollNo: assignment.rollNo,
+      photoUrl: assignment.photoUrl,
+      identityApproved: assignment.identityApproved,
+      onAssignedPc,
+      ...(onAssignedPc ? {} : { code: 'SEAT_WRONG_PC' }),
+      ...(onAssignedPc && !assignment.identityApproved ? { code: 'IDENTITY_NOT_APPROVED' } : {}),
+    });
+  }
+);
+
+
+/** GET /api/exam/sections — registry sections for exam setup picker. */
+router.get('/sections', authenticate, requireTeacher, (_req: AuthRequest, res: Response): void => {
+  const sections = db.prepare(
+    `SELECT classYear, section, COUNT(*) AS count FROM users
+      WHERE role = 'student' AND status = 'active'
+      GROUP BY classYear, section ORDER BY classYear, section`
+  ).all();
+  res.json({ sections });
+});
+
+/**
+ * POST /api/exam/:examId/candidates/from-sections — exam pulls exact
+ * section(s) from the master registry (timetable slot optional).
+ */
+router.post('/:examId/candidates/from-sections', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
+  const exam = manageExamOrFail(req, res);
+  if (!exam) return;
+  const wanted = Array.isArray(req.body?.sections) ? req.body.sections : [];
+  const sections = wanted
+    .map((entry: any) => ({
+      classYear: typeof entry?.classYear === 'string' ? entry.classYear.trim() : '',
+      section: typeof entry?.section === 'string' ? entry.section.trim().toUpperCase() : '',
+    }))
+    .filter((entry: any) => entry.section || entry.classYear);
+  if (sections.length === 0) {
+    fail(res, 400, 'Select at least one section.', 'VALIDATION_ERROR');
+    return;
+  }
+  let assigned = 0;
+  let total = 0;
+  const insert = db.prepare(
+    'INSERT OR IGNORE INTO exam_candidate_eligibilities (id, examId, studentId, assignedBy) VALUES (?,?,?,?)'
+  );
+  for (const entry of sections) {
+    const students = db.prepare(
+      `SELECT id FROM users WHERE role = 'student' AND status = 'active'
+         AND (? = '' OR classYear = ?) AND (? = '' OR section = ?)`
+    ).all(entry.classYear, entry.classYear, entry.section, entry.section) as Array<{ id: string }>;
+    total += students.length;
+    for (const student of students) {
+      assigned += insert.run(uuid(), exam.id, student.id, req.user!.id).changes;
+    }
+  }
+  const slot = typeof req.body?.timetableSlot === 'string' ? req.body.timetableSlot.trim().slice(0, 120) : null;
+  if (slot) db.prepare('UPDATE exams SET timetableSlot = ? WHERE id = ?').run(slot, exam.id);
+  logAudit({
+    eventType: 'EXAM_CONTROL',
+    actorId: req.user!.id,
+    actorRole: req.user!.role,
+    targetUserId: null,
+    ...requestMeta(req),
+    metadata: { examId: exam.id, action: 'candidates_from_sections', sections, assigned, total, timetableSlot: slot },
+  });
+  res.json({ assigned, total, sections, timetableSlot: slot });
+});
 
 export default router;

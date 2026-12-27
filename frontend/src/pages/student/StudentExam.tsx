@@ -4,7 +4,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldCheck, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSocket } from '../../lib/socket';
-import api from '../../lib/api';
+import api, { getApiError } from '../../lib/api';
+import { isDeviceAccessCode } from '../../lib/device';
+import DeviceAccessError from '../../components/student/DeviceAccessError';
 import { SOCKET_EVENTS } from '../../../../shared/types';
 import Timer from '../../components/ui/Timer';
 import DifficultyBadge from '../../components/ui/DifficultyBadge';
@@ -58,6 +60,10 @@ export default function StudentExam() {
   const [nowTick, setNowTick] = useState(Date.now());
   const [violationThreshold, setViolationThreshold] = useState(3);
   const [joinError, setJoinError] = useState<string | null>(null);
+  // Device/network/workstation refusal: full screen + Retry, never toast-only.
+  const [deviceError, setDeviceError] = useState<{ code: string; message?: string } | null>(null);
+  const [retryingDevice, setRetryingDevice] = useState(false);
+  const deviceRetryTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const questionStartTime = useRef(Date.now());
   const heartbeatInterval = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -75,7 +81,7 @@ export default function StudentExam() {
     // One tab switch fires blur + visibility + fullscreen together: give those
     // focus-loss events one incidentId so the server counts the incident once
     // even if a slow network spaces the events out.
-    const FOCUS_LOSS = ['WINDOW_BLUR', 'TAB_SWITCH', 'FULLSCREEN_EXIT'];
+    const FOCUS_LOSS = ['WINDOW_BLUR', 'TAB_SWITCH', 'FULLSCREEN_EXIT', 'ALT_TAB', 'WINDOWS_KEY', 'CLOSE_ATTEMPT'];
     let incidentId: string | undefined;
     if (FOCUS_LOSS.includes(violationType)) {
       const now = Date.now();
@@ -122,29 +128,74 @@ export default function StudentExam() {
     const onCut = blockAndLog('CUT_ATTEMPT');
     const onPaste = blockAndLog('PASTE_ATTEMPT');
     const onContext = blockAndLog('RIGHT_CLICK');
-    const onSelect = (e: Event) => { e.preventDefault(); };
+    const onSelect = (e: Event) => { e.preventDefault(); sendViolation('TEXT_SELECTION'); };
 
     // ─── Keyboard shortcuts ──────────────────────────────────────────────────
     const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      // Windows / Meta key: opens the Start menu / leaves the exam window.
+      if (e.key === 'Meta' || e.key === 'OS') {
+        e.preventDefault();
+        sendViolation('WINDOWS_KEY', 'Windows/Meta key pressed');
+        return;
+      }
+      // Alt+Tab / Alt+F4: leave or close the exam window.
+      if (e.altKey && key === 'tab') {
+        e.preventDefault();
+        sendViolation('ALT_TAB', 'Alt+Tab pressed');
+        return;
+      }
+      if (e.altKey && key === 'f4') {
+        e.preventDefault();
+        sendViolation('CLOSE_ATTEMPT', 'Alt+F4 pressed');
+        return;
+      }
       // F12
       if (e.key === 'F12') { e.preventDefault(); sendViolation('DEVTOOLS_OPEN'); return; }
-      // PrintScreen
+      // PrintScreen (also on keyup below: some keyboards only fire there)
       if (e.key === 'PrintScreen') { e.preventDefault(); sendViolation('SCREENSHOT_ATTEMPT'); return; }
-      // Ctrl+C/X/U/S/A
       if (e.ctrlKey || e.metaKey) {
-        if (['c', 'x', 'u', 's', 'a', 'p'].includes(e.key.toLowerCase())) {
+        // Close / new tab / new window attempts.
+        if (key === 'w') { e.preventDefault(); sendViolation('CLOSE_ATTEMPT', 'Ctrl+W pressed'); return; }
+        if (key === 't' || key === 'n') {
           e.preventDefault();
-          sendViolation('KEYBOARD_SHORTCUT', `Ctrl+${e.key.toUpperCase()}`);
+          sendViolation('NEW_TAB_ATTEMPT', `Ctrl+${key.toUpperCase()} pressed`);
           return;
         }
-        // Ctrl+Shift+I/J/C (devtools)
-        if (e.shiftKey && ['i', 'j', 'c'].includes(e.key.toLowerCase())) {
+        if (key === 'p') { e.preventDefault(); sendViolation('PRINT_ATTEMPT', 'Ctrl+P pressed'); return; }
+        if (['c', 'x', 'u', 's', 'a'].includes(key)) {
           e.preventDefault();
-          sendViolation('DEVTOOLS_OPEN', `Ctrl+Shift+${e.key.toUpperCase()}`);
+          sendViolation('KEYBOARD_SHORTCUT', `Ctrl+${key.toUpperCase()}`);
+          return;
+        }
+        // Ctrl+Shift+I/J/C (devtools), Ctrl+Shift+S (screenshot tool)
+        if (e.shiftKey && ['i', 'j', 'c'].includes(key)) {
+          e.preventDefault();
+          sendViolation('DEVTOOLS_OPEN', `Ctrl+Shift+${key.toUpperCase()}`);
+          return;
+        }
+        if (e.shiftKey && key === 's') {
+          e.preventDefault();
+          sendViolation('SCREENSHOT_ATTEMPT', 'Ctrl+Shift+S pressed');
           return;
         }
       }
     };
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'PrintScreen') sendViolation('SCREENSHOT_ATTEMPT', 'PrintScreen released');
+    };
+
+    // Multiple monitors (Chrome screen.isExtended where available).
+    let multiMonitorReported = false;
+    const checkMultiMonitor = () => {
+      const extended = (window.screen as unknown as { isExtended?: boolean }).isExtended;
+      if (extended && !multiMonitorReported) {
+        multiMonitorReported = true;
+        sendViolation('MULTI_MONITOR', 'Extended/multiple display detected');
+      }
+    };
+    checkMultiMonitor();
+    const multiMonitorCheck = setInterval(checkMultiMonitor, 10000);
 
     // ─── DevTools detection (window size method) ────────────────────────────
     let devToolsCheck: ReturnType<typeof setInterval>;
@@ -175,10 +226,12 @@ export default function StudentExam() {
     document.addEventListener('contextmenu', onContext);
     document.addEventListener('selectstart', onSelect);
     document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keyup', handleKeyUp);
     window.addEventListener('storage', handleStorage);
 
     return () => {
       clearInterval(devToolsCheck);
+      clearInterval(multiMonitorCheck);
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       document.removeEventListener('fullscreenchange', handleFSChange);
       document.removeEventListener('visibilitychange', handleVisibility);
@@ -189,6 +242,7 @@ export default function StudentExam() {
       document.removeEventListener('contextmenu', onContext);
       document.removeEventListener('selectstart', onSelect);
       document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('storage', handleStorage);
       localStorage.removeItem(channelKey);
     };
@@ -205,8 +259,19 @@ export default function StudentExam() {
     if (socket.connected) onConnect();
     socket.on('connect', onConnect);
 
+    const onConnectError = (error: Error) => {
+      if (isDeviceAccessCode(error?.message)) {
+        setRetryingDevice(false);
+        setDeviceError({ code: error.message });
+      }
+    };
+    socket.on('connect_error', onConnectError);
+
     socket.on(SOCKET_EVENTS.NEXT_QUESTION, (data: { question: Question }) => {
       setJoinError(null);
+      setDeviceError(null);
+      setRetryingDevice(false);
+      if (deviceRetryTimeout.current) clearTimeout(deviceRetryTimeout.current);
       setQuestion(data.question);
       setSelected(null);
       setAnswered(false);
@@ -272,7 +337,13 @@ export default function StudentExam() {
       }
     );
 
-    socket.on('session:error', (data: { code?: string }) => {
+    socket.on('session:error', (data: { code?: string; message?: string }) => {
+      setRetryingDevice(false);
+      if (deviceRetryTimeout.current) clearTimeout(deviceRetryTimeout.current);
+      if (isDeviceAccessCode(data?.code)) {
+        setDeviceError({ code: data.code, message: data.message });
+        return;
+      }
       const messages: Record<string, string> = {
         EXAM_SESSION_ACTIVE_ELSEWHERE:
           'This exam is already open in another window or login. Close the other window, then reload this page.',
@@ -285,11 +356,18 @@ export default function StudentExam() {
       toast.error(message, { duration: 8000 });
     });
 
-    socket.on('answer:error', (data: { code?: string }) => {
+    socket.on('answer:error', (data: { code?: string; message?: string }) => {
       // The answer was NOT saved: stop the "Saving…" state so the student
       // can retry instead of being stuck or double-submitting.
       clearAnswerTimeout();
       setSaving(false);
+      if (isDeviceAccessCode(data?.code)) {
+        // e.g. this PC was revoked mid-exam, or the session is bound to the
+        // PC that just failed: full screen so the student gets help and a
+        // teacher-approved transfer instead of silently losing answers.
+        setDeviceError({ code: data.code, message: data.message });
+        return;
+      }
       const messages: Record<string, string> = {
         EXAM_TIME_EXPIRED: 'Time is up. Your examination has been submitted.',
         EXAM_PAUSED: 'The exam is paused by your teacher. Your answer was not saved yet.',
@@ -309,6 +387,7 @@ export default function StudentExam() {
 
     return () => {
       socket.off('connect', onConnect);
+      socket.off('connect_error', onConnectError);
       socket.off(SOCKET_EVENTS.NEXT_QUESTION);
       socket.off('exam:answer_result');
       socket.off(SOCKET_EVENTS.EXAM_PAUSE);
@@ -337,7 +416,12 @@ export default function StudentExam() {
         const text = res.data?.examId?.instructions;
         if (typeof text === 'string' && text.trim()) setInstructions(text.trim());
       })
-      .catch(() => {
+      .catch((error) => {
+        const { code, message } = getApiError(error);
+        if (isDeviceAccessCode(code)) {
+          setDeviceError({ code, message });
+          return;
+        }
         toast.error('Could not load the examination instructions. Your exam itself is unaffected.', {
           duration: 6000,
         });
@@ -355,6 +439,30 @@ export default function StudentExam() {
     : savedAt
       ? `Saved ${Math.max(0, Math.round((nowTick - savedAt) / 1000))}s ago`
       : 'Answers save automatically';
+
+  // After the fix (PC enrolled/approved, teacher approved a transfer, back
+  // on the lab network) re-join the session: the server re-sends the current
+  // question, or refuses again with a fresh code for the full screen.
+  const retryDevice = () => {
+    if (retryingDevice) return;
+    const socket = getSocket();
+    if (!socket.connected) {
+      toast.error('Not connected to the server yet. Wait for reconnection, then press Retry again.', {
+        duration: 7000,
+      });
+      socket.connect();
+      return;
+    }
+    setRetryingDevice(true);
+    if (deviceRetryTimeout.current) clearTimeout(deviceRetryTimeout.current);
+    deviceRetryTimeout.current = setTimeout(() => {
+      setRetryingDevice(false);
+      toast.error('No response from the server. Check the connection and press Retry again.', {
+        duration: 7000,
+      });
+    }, 8000);
+    socket.emit(SOCKET_EVENTS.STUDENT_JOIN, { sessionId });
+  };
 
   const handleSubmitAnswer = () => {
     if (selected === null || answered || saving) return;
@@ -387,6 +495,14 @@ export default function StudentExam() {
   return (
     <div className="exam-shell flex flex-col no-select">
       <ConnectionBanner />
+      {deviceError && (
+        <DeviceAccessError
+          code={deviceError.code}
+          message={deviceError.message}
+          onRetry={retryDevice}
+          retrying={retryingDevice}
+        />
+      )}
       {/* Overlays */}
       <AnimatePresence>
         {showLevelUp && <LevelUpOverlay from={prevLevel} to={currentLevel} />}

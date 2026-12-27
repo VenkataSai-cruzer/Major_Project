@@ -306,3 +306,31 @@ select.input option:focus {
     scroll-behavior: auto !important;
   }
 }
+
+/* Print only the seating list (teacher pins it in the lab / invigilator
+   carries it for identity checks): hide the app, show the seating table
+   in plain black on white. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #seating-print-area,
+  #seating-print-area * {
+    visibility: visible;
+  }
+  #seating-print-area {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    background: #fff !important;
+    border: none !important;
+  }
+  #seating-print-area * {
+    color: #000 !important;
+    background: transparent !important;
+    border-color: #bbb !important;
+  }
+  #seating-print-area .no-print {
+    display: none !important;
+  }
+}

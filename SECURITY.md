@@ -244,6 +244,84 @@ never trusted:
 - **Certificate maximum.** Certificate and completion screen use the full
   exam maximum (all questions), not only answered questions.
 
+### Teacher launch + exit alerts (migration 022)
+
+- **Launch is not Start.** `exams.launchedAt` opens the room: student PCs
+  with the waiting page open show identity + exam details full-window with
+  no Start button. The server creates no session and serves no question
+  while launched-but-not-started (`EXAM_NOT_STARTED` on session start,
+  next-question and socket join, even if the schedule opened).
+- **Per-PC launch truth.** Student acks are stored (`exam_launch_acks`);
+  teacher status lists launched / waiting-page-open / not-open-offline by
+  seat and student, with counts and retry. A closed browser cannot be
+  launched by the server alone and is reported, never assumed; PCs with
+  the Lab Agent (below) are launched by the agent instead.
+- **Exit/key alerts.** Tab/window switch, fullscreen exit, Alt+Tab,
+  Windows/Meta key, Ctrl+W, Alt+F4, Ctrl+T/N, Ctrl+P, F12/DevTools,
+  right-click, copy/cut/paste, text selection, PrintScreen/Ctrl+Shift+S
+  (where the browser reports the key) and extended display (where Chrome
+  reports it) are recorded with incident dedupe (one exit = one warning),
+  shown live to the teacher with warning count, and audit-logged. A phone
+  photo or an OS screenshot that never reaches the page cannot be detected
+  by a browser.
+
+### Lab-only lock (Phase 3, migration 018)
+
+- **Enrollment.** Admin bulk-creates the lab's computers (e.g. 70 PCs); each
+  gets a one-time enrollment code (SHA-256 hash at rest, 7-day expiry,
+  rate-limited redeem). Opening the enroll link on that PC issues the long
+  device credential to that browser once; the code dies. Re-issuing +
+  re-enrolling rotates the credential and kills copies of the old one.
+  Pending PCs do not activate enforcement, so setup cannot lock students out
+  mid-rollout; enforcement (auto) starts at the first approved PC, and admin
+  can force on/off (`lab_settings.deviceEnforcementMode`).
+- **Device proof everywhere.** Student app sends `x-device-id` +
+  `x-device-credential` on every exam API call and socket connect (handshake
+  auth for WebSocket). Server verifies against the stored hash on REST and
+  socket; revocation takes effect on the next event.
+- **One student = one computer = one window.** The session binds to the
+  first approved PC (`exam_sessions.deviceDbId`). Another PC is blocked
+  (`EXAM_DEVICE_MISMATCH`, teacher alert) unless the assigned teacher/admin
+  approves a transfer; then the same session/answers/deadline rebind to the
+  spare PC and the old lease dies. One PC cannot host two live sessions, so
+  a copied credential cannot run a parallel attempt.
+- **Network + workstation gates** run before device checks on every exam
+  API/socket event: outside lab CIDR, phone/tablet, and unenrolled personal
+  laptop each get a distinct clear error code and audit row.
+- **Setup helper.** `GET /api/device-status` shows detected client IP,
+  lab-network result and a suggested /24 so admin needs no IP knowledge.
+- **Auto-update.** Apps are served by the lab server; HTML shells are
+  `no-cache`, hashed assets immutable. Refresh on any of the 70 PCs is the
+  update; nothing is installed on student PCs.
+- **Honest limit.** A browser-stored credential is copyable by a determined
+  student with devtools. Binding + one-window + audit + rotation contain it.
+  The Lab Agent (below) removes the long-lived key from the browser;
+  Safe Exam Browser remains a Phase 5 addition. Do not claim browser
+  enrollment alone is copy-proof.
+
+### Lab Agent (migration 023)
+
+- **Separate agent credential**, issued by redeeming the same one-time
+  enrollment code pool, stored outside the browser (Windows
+  `%ProgramData%` ACL SYSTEM+Admins; Linux `/etc` mode 600). Revoking the
+  PC stops the agent (`DEVICE_NOT_APPROVED`) and kills both credentials.
+- **Fixed command set only** (`launch`/`close`/`ping`/`update`) queued per
+  PC with unique nonce + 10-minute expiry; the agent refuses replays,
+  expired commands and unknown types, builds the launch URL itself from
+  its enrolled server origin, and acks ok or a clear error per PC.
+  No arbitrary command/URL execution.
+- **Browser handoff.** Each launch carries a one-time code in the URL
+  fragment; the page exchanges it for a freshly rotated device credential
+  and strips it from the address bar, so a credential copied before the
+  launch stops working.
+- **Heartbeat + status.** Agent version/state/last-seen on the device row;
+  teacher launch panel shows agent installed/online/version and the last
+  launch command result per PC.
+- **Auto-update from the lab server only**, hash-verified bundle, staged
+  and applied on restart, never during an exam. The hash detects
+  corruption; it is not a code signature — the bundle is fetched only
+  from the enrolled server with the device credential over the lab LAN.
+
 ## 8. Deployment requirements
 
 - Serve the frontend and API over **HTTPS** in any real deployment. Set
@@ -346,3 +424,12 @@ LAN/network restriction, per-exam assignment/eligibility, OS/browser lockdown,
 screenshot prevention, external audit shipping, multi-factor authentication and
 e-mail delivery. No Phase 2 implementation has been started; owner approval is
 required before it begins.
+
+## Admin URL hardening
+
+Knowing `/admin` gives nothing: admin login and admin APIs require the
+console/server device (or localhost), correct admin password, and are
+rate-limited with temporary lockout after repeated failures. Admin login
+success/failure is audit-logged. Teacher/student accounts are rejected on
+the admin portal. Staff login is blocked on enrolled student PCs; student
+exam is blocked on the console PC. Seating excludes the console PC.

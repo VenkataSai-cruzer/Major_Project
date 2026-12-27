@@ -6,10 +6,12 @@ declare module 'express' {
 }import multer from 'multer';
 import db from '../db/database';
 import { authenticate, requireAdmin } from '../middleware/auth';
+import { requireConsoleDevice } from '../middleware/consoleDevice';
 import { logAudit, requestMeta } from '../services/audit';
 import { isRollNoTaken, isEmailTaken, createUserRecord, applyAccountStatus } from '../services/accounts';
 import { hashPassword } from '../services/passwords';
 import { createAccountToken } from '../services/tokens';
+import { importStudentsCsv } from '../services/studentImport';
 import type { AuthenticatedUser, AccountStatus, UserRole } from '../lib/types';
 
 const router = Router();
@@ -29,7 +31,7 @@ function publicCandidate(user: any) {
   };
 }
 
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdmin, requireConsoleDevice);
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -320,6 +322,73 @@ router.post('/candidates/import', upload.single('file'), (req: Request, res: Res
     rejected,
     activationLinks: created.map((entry) => ({ rollNo: entry.user.rollNo, activationToken: entry.activationToken })),
   });
+});
+
+
+/**
+ * Master student registry (one-time setup). Import once with registered
+ * number + class/year + section; re-import upserts, never duplicates.
+ * Exams then pull section(s) from the registry by timetable.
+ */
+router.post('/students/import-registry', upload.single('file'), async (req: Request, res: Response): Promise<void> => {
+  const csvText = req.file ? req.file.buffer.toString('utf8') : String(req.body?.csvText || '');
+  if (!csvText.trim()) {
+    res.status(400).json({ error: 'Provide a CSV file or csvText.', code: 'VALIDATION_ERROR' });
+    return;
+  }
+  try {
+    const result = await importStudentsCsv(csvText, req.user!.id);
+    logAudit({ eventType: 'CANDIDATE_IMPORT_COMPLETED', actorId: req.user!.id, actorRole: 'admin', targetUserId: null, ...requestMeta(req), metadata: { registry: true, ...result.summary } });
+    res.status(201).json(result);
+  } catch (error: any) {
+    res.status(error?.status || 400).json({ error: error?.message || 'Import failed.', code: error?.code || 'VALIDATION_ERROR' });
+  }
+});
+
+router.get('/students/registry', (req: Request, res: Response): void => {
+  const search = String(req.query.search || '').trim();
+  const classYear = String(req.query.classYear || '').trim();
+  const section = String(req.query.section || '').trim().toUpperCase();
+  const where = ["role = 'student'"];
+  const params: unknown[] = [];
+  if (search) { where.push("(name LIKE ? OR rollNo LIKE ?)"); params.push(`%${search}%`, `%${search}%`); }
+  if (classYear) { where.push('classYear = ?'); params.push(classYear); }
+  if (section) { where.push('section = ?'); params.push(section); }
+  const students = db.prepare(
+    `SELECT id, rollNo, name, email, department, classYear, section, photoUrl, status
+       FROM users WHERE ${where.join(' AND ')}
+      ORDER BY classYear, section, rollNo LIMIT 1000`
+  ).all(...params);
+  const sections = db.prepare(
+    `SELECT classYear, section, COUNT(*) AS count FROM users
+      WHERE role = 'student' AND status = 'active'
+      GROUP BY classYear, section ORDER BY classYear, section`
+  ).all();
+  res.json({ students, sections });
+});
+
+/** Edit / move section / deactivate a registry student. */
+router.patch('/candidates/:id', (req: Request, res: Response): void => {
+  const user = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'student'").get(req.params.id) as any;
+  if (!user) {
+    res.status(404).json({ error: 'Student not found.', code: 'NOT_FOUND' });
+    return;
+  }
+  const body = req.body || {};
+  const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 120) : user.name;
+  const classYear = typeof body.classYear === 'string' ? body.classYear.trim().slice(0, 40) : user.classYear;
+  const section = typeof body.section === 'string' ? body.section.trim().toUpperCase().slice(0, 40) : user.section;
+  const department = typeof body.department === 'string' ? body.department.trim().slice(0, 80) : user.department;
+  const photoUrl = typeof body.photoUrl === 'string' ? (body.photoUrl.trim().slice(0, 500) || null) : user.photoUrl;
+  const status = body.status === 'active' || body.status === 'suspended' ? body.status : user.status;
+  db.prepare('UPDATE users SET name = ?, classYear = ?, section = ?, department = ?, photoUrl = ?, status = ? WHERE id = ?')
+    .run(name, classYear, section, department, photoUrl, status, user.id);
+  if (status !== user.status) applyAccountStatus(user.id, status);
+  logAudit({ eventType: 'CANDIDATE_IMPORT_COMPLETED', actorId: req.user!.id, actorRole: 'admin', targetUserId: user.id, ...requestMeta(req), metadata: { action: 'registry_edit', rollNo: user.rollNo, classYear, section, status } });
+  const student = db.prepare(
+    'SELECT id, rollNo, name, email, department, classYear, section, photoUrl, status FROM users WHERE id = ?'
+  ).get(user.id);
+  res.json({ student });
 });
 
 router.get('/audit-logs', (req: Request, res: Response): void => {

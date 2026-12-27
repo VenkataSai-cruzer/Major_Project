@@ -9,6 +9,7 @@ import StudentExam from './pages/student/StudentExam';
 import StudentWaiting from './pages/student/StudentWaiting';
 import ExamComplete from './pages/student/ExamComplete';
 import LabWorkstationGate from './components/student/LabWorkstationGate';
+import DeviceEnrollPage from './pages/DeviceEnrollPage';
 
 /**
  * Candidate / portal application. Admin and teacher are separate builds
@@ -26,6 +27,8 @@ export default function App() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/account/activate" element={<AccountTokenPage mode="activate" />} />
       <Route path="/account/reset" element={<AccountTokenPage mode="reset" />} />
+      {/* Public one-time lab-PC enrollment (no login; code in URL fragment) */}
+      <Route path="/device-enroll" element={<DeviceEnrollPage />} />
 
       {/* Candidate portal */}
       <Route

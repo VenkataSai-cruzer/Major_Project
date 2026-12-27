@@ -6,7 +6,8 @@ import { requireStudentExamNetwork } from '../middleware/examNetwork';
 import { requireLabWorkstation } from '../middleware/labWorkstation';
 import { requireStudentExamDevice } from '../middleware/deviceAuth';
 import { getNextQuestion } from '../services/adaptiveEngine';
-import { claimLease, ensureServedQuestion } from '../services/examGuard';
+import { claimLease, ensureServedQuestion, sessionDeviceMismatch } from '../services/examGuard';
+import { isLaunchedNotStarted } from '../services/launch';
 
 const router = Router();
 
@@ -43,6 +44,21 @@ router.get('/next/:sessionId', authenticate, requireLabWorkstation, requireStude
     return;
   }
 
+  if (user.role === 'student') {
+    const exam = db.prepare('SELECT launchedAt, startedAt FROM exams WHERE id = ?').get(session.examId) as any;
+    if (exam && isLaunchedNotStarted(exam)) {
+      // Launch screen only: no question before teacher Start.
+      res.status(409).json({ error: 'Your teacher has not started this examination yet. Please wait.', code: 'EXAM_NOT_STARTED' });
+      return;
+    }
+  }
+  if (user.role === 'student' && sessionDeviceMismatch(session, req.device?.id)) {
+    res.status(409).json({
+      error: 'This examination is bound to another lab computer. Ask your teacher to approve a PC transfer.',
+      code: 'EXAM_DEVICE_MISMATCH',
+    });
+    return;
+  }
   if (user.role === 'student') {
     const lease = claimLease(session, req.sessionId);
     if (!lease.ok) {

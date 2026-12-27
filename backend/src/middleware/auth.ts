@@ -15,6 +15,8 @@ export interface AuthenticatedUser extends SafeUser {
 export interface AuthRequest extends Request {
   user?: AuthenticatedUser;
   sessionId?: string;
+  /** Verified lab computer (Phase 3), set by requireStudentExamDevice. */
+  device?: { id: string; deviceId: string; name: string; labRoom: string };
 }
 
 function readToken(req: Request): string | null {

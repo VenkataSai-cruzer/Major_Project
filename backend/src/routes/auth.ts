@@ -20,6 +20,17 @@ import { hashPassword, verifyPassword, validatePassword, passwordNeedsRehash } f
 import { logAudit, requestMeta } from '../services/audit';
 import { findUserByEmailOrRoll, isEmailTaken, isRollNoTaken, createUserRecord, findUserById, bumpTokenVersion } from '../services/accounts';
 import { toSafeUser } from '../lib/types';
+import {
+  DEVICE_CREDENTIAL_HEADER,
+  DEVICE_ID_HEADER,
+  authenticateDeviceCredentials,
+  isDeviceEnforcementActive,
+} from '../services/deviceIdentity';
+import { extractClientIp } from '../utils/network';
+
+function isLocalhostIp(ip: string): boolean {
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
 import type { UserRow } from '../lib/types';
 import { validateRegistration, parseSystemNo, normalizeRollNo } from '../utils/validation';
 
@@ -206,6 +217,40 @@ router.post(
         status: user.status,
       });
       return;
+    }
+
+    // Device-role gate (hiding /admin URL is not security; password +
+    // console device + lockout is):
+    // - Admin login only from console/server device or localhost.
+    // - Teacher/admin login blocked on enrolled student PCs.
+    // - Student login blocked on console device.
+    if (isDeviceEnforcementActive() || user.role === 'admin') {
+      const hasDeviceProof = !!req.headers[DEVICE_ID_HEADER];
+      const deviceResult = hasDeviceProof
+        ? await authenticateDeviceCredentials(req.headers[DEVICE_ID_HEADER], req.headers[DEVICE_CREDENTIAL_HEADER])
+        : null;
+      const deviceRole = deviceResult?.ok ? deviceResult.device.deviceRole : null;
+      const local = isLocalhostIp(extractClientIp(req, config.trustedProxies || []) || ip);
+      let block: { error: string; code: string } | null = null;
+      if (user.role === 'admin' && isDeviceEnforcementActive() && !local && deviceRole !== 'console') {
+        block = { error: 'Admin login is allowed only on the server/console computer.', code: 'ADMIN_CONSOLE_ONLY' };
+      } else if ((user.role === 'teacher' || user.role === 'admin') && deviceRole === 'student') {
+        block = { error: 'Staff login is not allowed on a student PC. Use the server/console computer.', code: 'STAFF_ON_STUDENT_PC' };
+      } else if (user.role === 'student' && deviceRole === 'console') {
+        block = { error: 'This is the server/console computer. Students cannot write the exam here.', code: 'EXAM_CONSOLE_DEVICE_BLOCKED' };
+      }
+      if (block) {
+        logAudit({
+          eventType: 'LOGIN_FAILED',
+          actorId: user.id,
+          actorRole: user.role,
+          targetUserId: user.id,
+          ...requestMeta(req),
+          metadata: { reason: block.code, portal: portalRaw || null },
+        });
+        res.status(403).json(block);
+        return;
+      }
     }
 
     loginLimiter.reset(identifierKey);
