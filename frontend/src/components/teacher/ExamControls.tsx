@@ -4,15 +4,17 @@ import { clsx } from 'clsx';
 interface Props {
   examStatus: string;
   onControl: (action: string) => void;
+  /** True while a control action awaits the server ack, or while offline. */
+  disabled?: boolean;
 }
 
-export default function ExamControls({ examStatus, onControl }: Props) {
+export default function ExamControls({ examStatus, onControl, disabled = false }: Props) {
   return (
     <div className="flex items-center gap-2">
       {examStatus === 'draft' || examStatus === 'none' ? (
         <button
           onClick={() => onControl('start')}
-          disabled={examStatus === 'none'}
+          disabled={examStatus === 'none' || disabled}
           className="flex items-center gap-2 bg-emerald-600/80 hover:bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-all disabled:opacity-40"
         >
           <Play size={14} /> Start Exam
@@ -21,12 +23,14 @@ export default function ExamControls({ examStatus, onControl }: Props) {
         <>
           <button
             onClick={() => onControl('pause')}
+            disabled={disabled}
             className="flex items-center gap-2 bg-amber-600/80 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-all"
           >
             <Pause size={14} /> Pause
           </button>
           <button
             onClick={() => { if (confirm('Stop exam for ALL students?')) onControl('stop'); }}
+            disabled={disabled}
             className="flex items-center gap-2 bg-red-600/80 hover:bg-red-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-all"
           >
             <Square size={14} /> Stop
@@ -35,6 +39,7 @@ export default function ExamControls({ examStatus, onControl }: Props) {
       ) : examStatus === 'paused' ? (
         <button
           onClick={() => onControl('resume')}
+          disabled={disabled}
           className="flex items-center gap-2 bg-emerald-600/80 hover:bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-all"
         >
           <RotateCcw size={14} /> Resume

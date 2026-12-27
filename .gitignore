@@ -5,3 +5,7 @@ backend/data/
 backend/uploads/
 backend/dist/
 frontend/dist/
+
+# Playwright
+test-results/
+playwright-report/

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import api from '../lib/api';
+import toast from 'react-hot-toast';
+import api, { getApiError } from '../lib/api';
 import { disconnectSocket } from '../lib/socket';
 
 export type UserRole = 'admin' | 'teacher' | 'student';
@@ -38,8 +39,16 @@ function fetchProfile(): Promise<AuthUser | null> {
         publish(res.data.user as AuthUser);
         return cachedUser;
       })
-      .catch(() => {
+      .catch((error) => {
         publish(null);
+        // 401/403 simply means "not signed in". Anything else (server down,
+        // 5xx) must be said out loud, not silently look like a sign-out.
+        const { status } = getApiError(error);
+        if (status !== 401 && status !== 403) {
+          toast.error('Cannot reach the server. Check the connection and reload the page.', {
+            duration: 7000,
+          });
+        }
         return null;
       })
       .finally(() => {

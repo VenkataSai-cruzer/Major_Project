@@ -12,7 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api, { getApiError } from '../../lib/api';
+import api, { getApiError, getBlobApiError } from '../../lib/api';
 
 interface ResultRow {
   studentId: string;
@@ -136,8 +136,9 @@ export default function ExamResults() {
       link.download = filename;
       link.click();
       URL.revokeObjectURL(url);
+      toast.success('Report downloaded.');
     } catch (error) {
-      toast.error(getApiError(error).message || 'Export failed.');
+      toast.error((await getBlobApiError(error)).message || 'Export failed.');
     } finally {
       setExporting(false);
     }

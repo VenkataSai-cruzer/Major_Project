@@ -4,7 +4,8 @@ import { motion } from 'framer-motion';
 import { ShieldCheck, Clock, User, Wifi, WifiOff, LogOut } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { getSocket } from '../../lib/socket';
-import api from '../../lib/api';
+import api, { getApiError } from '../../lib/api';
+import ConnectionBanner from '../../components/ui/ConnectionBanner';
 import { SOCKET_EVENTS } from '../../../../shared/types';
 import toast from 'react-hot-toast';
 
@@ -32,8 +33,11 @@ export default function StudentWaiting() {
 
   useEffect(() => {
     const socket = getSocket();
-    socket.on('connect', () => setConnected(true));
-    socket.on('disconnect', () => setConnected(false));
+    const onConnect = () => setConnected(true);
+    const onDisconnect = () => setConnected(false);
+    if (socket.connected) setConnected(true);
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
 
     socket.on(SOCKET_EVENTS.EXAM_START, async (data: { examId: string }) => {
       toast.success('Exam is starting!');
@@ -44,14 +48,17 @@ export default function StudentWaiting() {
         setSessionId(sid);
         socket.emit(SOCKET_EVENTS.STUDENT_JOIN, { sessionId: sid });
         setTimeout(() => navigate(`/student/exam/${sid}`), 1500);
-      } catch {
-        toast.error('Failed to start session');
+      } catch (error) {
+        setExamStarted(false);
+        toast.error(getApiError(error).message || 'Failed to start session. Stay on this page; we will keep trying.', {
+          duration: 7000,
+        });
       }
     });
 
     return () => {
-      socket.off('connect');
-      socket.off('disconnect');
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
       socket.off(SOCKET_EVENTS.EXAM_START);
     };
   }, [navigate]);
@@ -61,9 +68,11 @@ export default function StudentWaiting() {
   // Poll so a missed socket event or schedule opening still lets us in.
   useEffect(() => {
     let cancelled = false;
+    let consecutiveFailures = 0;
     const check = async () => {
       try {
         const res = await api.get('/exam/active/current');
+        consecutiveFailures = 0;
         if (cancelled || !res.data) return;
         const scheduleOpen =
           !!res.data.scheduledStartAt && Date.parse(res.data.scheduledStartAt) <= Date.now();
@@ -75,7 +84,17 @@ export default function StudentWaiting() {
         const socket = getSocket();
         socket.emit(SOCKET_EVENTS.STUDENT_JOIN, { sessionId: sid });
         navigate(`/student/exam/${sid}`);
-      } catch { /* not started yet, or session already handled */ }
+      } catch (error) {
+        // One failed poll is normal (exam not started / transient). Repeated
+        // failures mean the server is unreachable: say so once, keep polling.
+        consecutiveFailures += 1;
+        const { status } = getApiError(error);
+        if (consecutiveFailures === 3 && status !== 401 && status !== 403) {
+          toast.error('Cannot reach the server. Stay on this page — checking again automatically.', {
+            duration: 7000,
+          });
+        }
+      }
     };
     check();
     const interval = setInterval(check, 5000);
@@ -89,7 +108,12 @@ export default function StudentWaiting() {
     api
       .get('/exam/results/published')
       .then((res) => setPublished(Array.isArray(res.data?.results) ? res.data.results : []))
-      .catch(() => {});
+      .catch((error) => {
+        const { status } = getApiError(error);
+        if (status !== 401 && status !== 403) {
+          toast.error('Could not load your published results. Reload the page to try again.');
+        }
+      });
   }, []);
 
   const handleLogout = async () => {
@@ -99,6 +123,7 @@ export default function StudentWaiting() {
 
   return (
     <div className="exam-shell flex items-center justify-center p-4">
+      <ConnectionBanner />
       <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-96 h-96 bg-indigo-600/5 rounded-full blur-3xl pointer-events-none" />
 
       <motion.div

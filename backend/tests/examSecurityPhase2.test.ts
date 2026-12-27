@@ -23,7 +23,7 @@ function connect(cookie: string): Socket {
   return socket;
 }
 
-function waitFor<T = any>(socket: Socket, event: string, timeoutMs = 6000): Promise<T> {
+function waitFor<T = any>(socket: Socket, event: string, timeoutMs = 15000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       socket.off(event, handler);
@@ -46,6 +46,28 @@ async function connectAuthenticated(cookie: string): Promise<Socket> {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Poll a condition instead of sleeping a fixed time. Fixed sleeps flake on
+ * slow CI runners: the socket handler may not have run yet when we assert.
+ */
+async function waitUntil<T>(label: string, check: () => T | null | undefined | false, timeoutMs = 15000): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = check();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for: ${label}`);
+    await sleep(25);
+  }
+}
+
+/** Barrier: an invalid violation is answered in socket order, so when its
+ * error arrives every earlier emit on this socket has been processed. */
+async function socketBarrier(socket: Socket): Promise<void> {
+  const error = waitFor(socket, 'violation:error');
+  socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: '__BARRIER__' });
+  await error;
+}
 
 before(async () => {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -149,7 +171,9 @@ describe('Phase 2.7 — final-state guard', () => {
 
     // First complete: legitimate early submit, persisted.
     socket.emit(SOCKET_EVENTS.EXAM_COMPLETE);
-    await sleep(300);
+    await waitUntil('session submitted', () =>
+      (db.prepare('SELECT status FROM exam_sessions WHERE id = ?').get(sessionId) as any)?.status === 'submitted'
+    );
     let row = db
       .prepare('SELECT status, endTime, violationCount, score FROM exam_sessions WHERE id = ?')
       .get(sessionId) as any;
@@ -161,7 +185,7 @@ describe('Phase 2.7 — final-state guard', () => {
     await sleep(1100);
     socket.emit(SOCKET_EVENTS.EXAM_COMPLETE);
     socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'TAB_SWITCH' });
-    await sleep(400);
+    await socketBarrier(socket);
     row = db
       .prepare('SELECT status, endTime, violationCount, score FROM exam_sessions WHERE id = ?')
       .get(sessionId) as any;
@@ -184,7 +208,7 @@ describe('Phase 2.7 — final-state guard', () => {
     otherSocket.emit(SOCKET_EVENTS.STUDENT_JOIN, { sessionId: reviewSession });
     assert.equal((await errorPromise).code, 'SESSION_UNDER_REVIEW');
     otherSocket.emit(SOCKET_EVENTS.EXAM_COMPLETE);
-    await sleep(300);
+    await sleep(500);
     const reviewRow = db.prepare('SELECT status FROM exam_sessions WHERE id = ?').get(reviewSession) as any;
     assert.equal(reviewRow.status, 'under_review');
     otherSocket.disconnect();
@@ -332,7 +356,7 @@ describe('Phase 2.10 — violation dedupe, server warning count', () => {
     socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'WINDOW_BLUR' });
     socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'TAB_SWITCH' });
     socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'FULLSCREEN_EXIT' });
-    await sleep(500);
+    await socketBarrier(socket);
     let row = db
       .prepare('SELECT violationCount, score, status, violations FROM exam_sessions WHERE id = ?')
       .get(sessionId) as any;
@@ -345,7 +369,7 @@ describe('Phase 2.10 — violation dedupe, server warning count', () => {
     socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'DEVTOOLS_OPEN' });
     socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'DEVTOOLS_OPEN' });
     socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'DEVTOOLS_OPEN' });
-    await sleep(500);
+    await socketBarrier(socket);
     row = db.prepare('SELECT violationCount, score FROM exam_sessions WHERE id = ?').get(sessionId) as any;
     assert.equal(row.violationCount, 2);
     assert.equal(row.score, 40);
@@ -357,7 +381,9 @@ describe('Phase 2.10 — violation dedupe, server warning count', () => {
     for (const v of stored) v.timestamp = new Date(Date.now() - 60_000).toISOString();
     db.prepare('UPDATE exam_sessions SET violations = ? WHERE id = ?').run(JSON.stringify(stored), sessionId);
     socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'TAB_SWITCH' });
-    await sleep(500);
+    await waitUntil('third violation counted', () =>
+      (db.prepare('SELECT violationCount FROM exam_sessions WHERE id = ?').get(sessionId) as any)?.violationCount === 3
+    );
     row = db.prepare('SELECT violationCount, status FROM exam_sessions WHERE id = ?').get(sessionId) as any;
     assert.equal(row.violationCount, 3);
     assert.equal(row.status, 'under_review', 'threshold still enforced on real incidents');
@@ -391,7 +417,9 @@ describe('Phase 2.11 — waiting room does not start timer before teacher Start'
     // Teacher presses Start over socket: now the student may begin.
     const teacherSocket = await connectAuthenticated(teacherCookie);
     teacherSocket.emit(SOCKET_EVENTS.EXAM_CONTROL, { action: 'start', examId });
-    await sleep(400);
+    await waitUntil('exam startedAt persisted', () =>
+      (db.prepare('SELECT startedAt FROM exams WHERE id = ?').get(examId) as any)?.startedAt
+    );
     const examRow = db.prepare('SELECT startedAt, status FROM exams WHERE id = ?').get(examId) as any;
     assert.ok(examRow.startedAt, 'teacher Start must persist startedAt');
     teacherSocket.disconnect();

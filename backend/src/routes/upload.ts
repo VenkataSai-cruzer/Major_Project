@@ -31,12 +31,12 @@ const upload = multer({
 
 // POST /api/upload/pdf/sync
 router.post('/pdf/sync', authenticate, requireTeacher, upload.single('pdf'), async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!req.file) { res.status(400).json({ error: 'No PDF uploaded' }); return; }
+  if (!req.file) { res.status(400).json({ error: 'No PDF uploaded', code: 'VALIDATION_ERROR' }); return; }
   const { examId, questionsPerDifficulty } = req.body;
-  if (!examId) { res.status(400).json({ error: 'examId required' }); return; }
+  if (!examId) { res.status(400).json({ error: 'examId required', code: 'VALIDATION_ERROR' }); return; }
 
   const exam = db.prepare('SELECT id FROM exams WHERE id = ?').get(examId);
-  if (!exam) { res.status(404).json({ error: 'Exam not found. Make sure you selected an exam before uploading.' }); return; }
+  if (!exam) { res.status(404).json({ error: 'Exam not found. Make sure you selected an exam before uploading.', code: 'NOT_FOUND' }); return; }
 
   try {
     const count = Math.max(2, Math.min(15, Number(questionsPerDifficulty) || 5));
@@ -63,7 +63,7 @@ router.post('/pdf/sync', authenticate, requireTeacher, upload.single('pdf'), asy
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Generation failed';
     console.error('PDF processing error:', msg);
-    res.status(500).json({ error: msg });
+    res.status(500).json({ error: msg, code: 'PDF_GENERATION_FAILED' });
   }
 });
 
