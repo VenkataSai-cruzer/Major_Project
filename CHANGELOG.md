@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased — feat/backup-recovery-phase4
+
+### Added
+- **Auto backup** (migration 024): WAL-safe online SQLite backup every
+  2 min during an active exam (configurable 1–5), before launch/start,
+  on exam finish, and on server start. Configurable folder (second
+  disk/NAS), retention pruning, integrity check per backup, full history.
+  Failure = recorded + audit + live teacher/admin alert + retry backoff;
+  never silent. Same-disk backup folder shows a loud warning.
+- **Restore**: admin one-click restore with confirmation, safety backup
+  of current data first, integrity verification, single-transaction swap;
+  sessions/answers/deadlines return exactly. Download backup from panel.
+- **Admin Backup & Recovery panel**: last backup age/size, next backup,
+  health, settings, history with Download/Restore; teacher status API +
+  failure toast; `/api/health` carries backup age.
+- **Recovery scripts/docs**: `scripts/restore-drill.sh` (monthly drill),
+  `scripts/spare-server-takeover.sh` (server dead → spare PC),
+  `docs/BACKUP-RECOVERY.md` (easy English: setup, power cut, takeover).
+- Tests: backend +7 backup/recovery (WAL answers in backup, restore drill
+  resume same session/deadline, corrupt refusal, failure alert path,
+  rotation, API roles), frontend +5 panel, E2E +1 backup click-through.
+
 ## Unreleased — feat/lab-only-lock-phase3
 
 ### Added

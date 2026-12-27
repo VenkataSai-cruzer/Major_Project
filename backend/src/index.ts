@@ -5,6 +5,7 @@ import { startEquipmentMonitor, stopEquipmentMonitor } from './infrastructure/se
 import { startCctvMonitor, stopCctvMonitor } from './infrastructure/services/cctv';
 import { startExamDeadlineSweeper, stopExamDeadlineSweeper } from './services/examTiming';
 import { SOCKET_EVENTS } from './lib/socketEvents';
+import { startBackupScheduler, stopBackupScheduler } from './services/backup';
 
 const { server, io } = createServer();
 
@@ -17,6 +18,8 @@ server.listen(config.port, () => {
   }
 
   // Read-only infrastructure polling. Isolated from examination handling.
+  // Phase 4: auto backup during exams + recovery point on every start.
+  startBackupScheduler();
   startEquipmentMonitor();
   startCctvMonitor();
 
@@ -38,6 +41,7 @@ server.listen(config.port, () => {
 
 function shutdown(signal: string): void {
   console.log(`\n${signal} received. Closing server...`);
+  stopBackupScheduler();
   stopEquipmentMonitor();
   stopCctvMonitor();
   stopExamDeadlineSweeper();

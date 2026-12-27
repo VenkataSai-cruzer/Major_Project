@@ -35,6 +35,7 @@ import {
   updatePresenceExam,
 } from '../services/launch';
 import { queueCloseForExam, queueLaunchForExam } from '../services/agent';
+import { triggerBackup } from '../services/backup';
 import { isEligibleStudent } from '../services/examGuard';
 import {
   DEVICE_CREDENTIAL_HEADER,
@@ -366,6 +367,7 @@ export function setupSocketHandlers(io: Server): void {
           // Lab Agent PCs get a queued launch command too, so the exam
           // window opens even when the browser was closed. Acks/errors come
           // back per PC in launch status; nothing is assumed launched.
+          triggerBackup('pre-exam', examId);
           const agentQueued = queueLaunchForExam(examId);
           io.to('teachers').emit(SOCKET_EVENTS.LAUNCH_STATUS, launchStatus(launchedExam));
           console.log(`🚀 Exam ${examId} launch sent to ${sent} open student page(s), queued for ${agentQueued} agent PC(s)`);
@@ -380,6 +382,7 @@ export function setupSocketHandlers(io: Server): void {
                     startedAt = COALESCE(startedAt, ?)
               WHERE id=?`
           ).run(new Date().toISOString(), examId);
+          triggerBackup('pre-exam', examId);
           io.to('students').emit(SOCKET_EVENTS.EXAM_START, { examId });
           console.log(`▶️  Exam ${examId} started`);
         } else if (action === 'pause') {
@@ -429,6 +432,7 @@ export function setupSocketHandlers(io: Server): void {
           emitToExamStudents(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'stopped' });
           // Lab Agent closes the exam window and returns PCs to the desktop.
           queueCloseForExam(examId);
+          triggerBackup('exam-finish', examId);
         } else if (action === 'force_submit') {
           const targetStudentId = typeof data?.targetStudentId === 'string' ? data.targetStudentId : '';
           if (!targetStudentId) {

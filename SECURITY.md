@@ -132,6 +132,13 @@ foreign-key checks around the users-table rebuild).
 - `005` append-only `audit_logs` + no-update/no-delete triggers
 - `006` query indexes
 
+**Backup (Phase 4):** automatic WAL-safe online backup every 2 min during
+an exam (1–5 configurable), before launch/start, on finish and on startup,
+to a configurable second-disk/NAS folder with retention, integrity checks,
+history, and loud failure alerts + retry. Admin restore takes a safety
+backup first. See `docs/BACKUP-RECOVERY.md`. Never copy only the `.db`
+file — recent answers live in the `-wal` file.
+
 **Before upgrading a real deployment:** stop the server and back up the SQLite
 database, including the WAL files:
 

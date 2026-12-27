@@ -95,9 +95,10 @@ bash scripts/lab-update.sh     # backup DB -> pull -> install -> build
 ```
 
 Open `/api/health` and confirm the commit changed. All 70 PCs get the new
-version on refresh. If anything breaks, restore the DB backup from
-`backups/` and check out the previous commit. Full backup/restore drill is
-Phase 4 — until then, copy `backups/` to a pen drive after every exam.
+version on refresh. If anything breaks, restore a backup from
+**Admin → Backup & Recovery** (safety backup is taken first) and check out
+the previous commit. Auto backup, restore drill and spare-server takeover:
+see `docs/BACKUP-RECOVERY.md`.
 
 ## 6. Troubleshooting
 
