@@ -4,6 +4,7 @@ import { authenticate, AuthRequest } from '../middleware/auth';
 import { generateCertificate } from '../services/certificateGenerator';
 import { canManageExam } from '../services/examAccess';
 import { examMaxMarks } from '../services/examGuard';
+import { certificateSettings, computeResults, ensureCertificateCode } from '../services/results';
 
 const router = Router();
 
@@ -49,11 +50,10 @@ router.get('/:sessionId', authenticate, async (req: AuthRequest, res: Response):
   const correct = answered.filter((q: any) => q.isCorrect).length;
   const accuracy = answered.length > 0 ? Math.round((correct / answered.length) * 100) : 0;
 
-  let certCode = session.certificateCode;
-  if (!certCode) {
-    certCode = `SA-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substr(2, 5).toUpperCase()}`;
-    db.prepare('UPDATE exam_sessions SET certificateCode = ? WHERE id = ?').run(certCode, session.id);
-  }
+  const certCode = ensureCertificateCode(session.id, session.certificateCode);
+  const settings = certificateSettings();
+  const { rows } = computeResults(exam);
+  const row = rows.find((r) => r.studentId === session.studentId);
 
   try {
     const pdfBytes = await generateCertificate({
@@ -67,6 +67,18 @@ router.get('/:sessionId', authenticate, async (req: AuthRequest, res: Response):
       violationCount: session.violationCount,
       completedAt: session.endTime || new Date().toISOString(),
       verificationCode: certCode,
+      template: settings.template,
+      institutionName: settings.institutionName,
+      institutionTagline: settings.institutionTagline,
+      principalName: settings.principalName,
+      teacherLabel: settings.teacherLabel,
+      principalLabel: settings.principalLabel,
+      percentage: row?.percentage ?? null,
+      grade: row?.grade ?? null,
+      rank: row?.rank ?? null,
+      section: row?.section ?? student.section ?? '',
+      classYear: row?.classYear ?? student.classYear ?? '',
+      department: row?.department ?? student.department ?? '',
     });
 
     res.set({

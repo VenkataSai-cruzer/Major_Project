@@ -24,6 +24,7 @@ export default function ExamComplete() {
   const navigate = useNavigate();
   const [session, setSession] = useState<SessionData | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingResult, setDownloadingResult] = useState(false);
   const [showConfetti, setShowConfetti] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -74,6 +75,27 @@ export default function ExamComplete() {
       );
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const handleDownloadResult = async () => {
+    const examId = (session as any)?.examId?.id || (session as any)?.examId?._id;
+    if (!examId) { toast.error('Exam details are missing. Please refresh and try again.'); return; }
+    setDownloadingResult(true);
+    try {
+      const res = await api.get(`/exam/${examId}/my-result/pdf`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'my-result.pdf';
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success('Result PDF downloaded');
+    } catch (err: unknown) {
+      const { message } = await getBlobApiError(err);
+      toast.error(message || 'Result download failed. Please try again.', { duration: 7000 });
+    } finally {
+      setDownloadingResult(false);
     }
   };
 
@@ -224,6 +246,17 @@ export default function ExamComplete() {
             </div>
           </div>
         )) : null}
+
+        {resultsPublished && (
+          <button
+            onClick={handleDownloadResult}
+            disabled={downloadingResult}
+            className="btn-primary w-full flex items-center justify-center gap-2 mb-4 disabled:opacity-50"
+          >
+            <Download size={16} />
+            {downloadingResult ? 'Preparing...' : 'Download Result PDF'}
+          </button>
+        )}
 
         <button onClick={() => navigate('/student')} className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50">
           <Home size={16} /> Return to Portal

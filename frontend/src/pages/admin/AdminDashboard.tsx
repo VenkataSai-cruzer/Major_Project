@@ -10,6 +10,7 @@ import api, { getApiError } from '../../lib/api';
 import { useAuth } from '../../hooks/useAuth';
 import StudentRegistryPanel from './StudentRegistryPanel';
 import BackupPanel from './BackupPanel';
+import CertificateSettingsPanel from './CertificateSettingsPanel';
 
 type CandidateStatus = 'pending' | 'active' | 'rejected' | 'suspended';
 
@@ -64,7 +65,7 @@ export default function AdminDashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  const [tab, setTab] = useState<'candidates' | 'registry' | 'backup' | 'audit'>('candidates');
+  const [tab, setTab] = useState<'candidates' | 'registry' | 'backup' | 'certificates' | 'audit'>('candidates');
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState('');
@@ -296,6 +297,14 @@ export default function AdminDashboard() {
             Backup &amp; Recovery
           </button>
           <button
+            onClick={() => setTab('certificates')}
+            className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 transition-colors ${
+              tab === 'certificates' ? 'border-indigo-500 text-white' : 'border-transparent text-white/40 hover:text-white/70'
+            }`}
+          >
+            Certificate Settings
+          </button>
+          <button
             onClick={() => setTab('audit')}
             className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 transition-colors ${
               tab === 'audit' ? 'border-indigo-500 text-white' : 'border-transparent text-white/40 hover:text-white/70'
@@ -305,7 +314,9 @@ export default function AdminDashboard() {
           </button>
         </div>
 
-        {tab === 'backup' ? (
+        {tab === 'certificates' ? (
+          <CertificateSettingsPanel />
+        ) : tab === 'backup' ? (
           <BackupPanel />
         ) : tab === 'registry' ? (
           <StudentRegistryPanel />

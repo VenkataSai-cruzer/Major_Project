@@ -12,6 +12,7 @@ import { isRollNoTaken, isEmailTaken, createUserRecord, applyAccountStatus } fro
 import { hashPassword } from '../services/passwords';
 import { createAccountToken } from '../services/tokens';
 import { importStudentsCsv } from '../services/studentImport';
+import { certificateSettings, updateCertificateSettings } from '../services/results';
 import type { AuthenticatedUser, AccountStatus, UserRole } from '../lib/types';
 
 const router = Router();
@@ -403,6 +404,24 @@ router.get('/audit-logs', (req: Request, res: Response): void => {
   const total = db.prepare(`SELECT COUNT(*) AS count FROM audit_logs ${where}`).get(...params) as { count: number };
 
   res.json({ logs: rows.map((row: any) => ({ id: row.id, eventType: row.eventType, actorId: row.actorId, actorRole: row.actorRole, targetUserId: row.targetUserId, ip: row.ip, createdAt: row.createdAt, metadata: JSON.parse(row.metadata || '{}') })), total: Number(total?.count) || 0, limit, offset });
+});
+
+
+/** Institution name / signature labels printed on certificates and PDFs. */
+router.get('/certificate-settings', (_req: Request, res: Response): void => {
+  res.json({ settings: certificateSettings() });
+});
+
+router.patch('/certificate-settings', (req: Request, res: Response): void => {
+  try {
+    const settings = updateCertificateSettings(req.body || {});
+    res.json({ settings });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Invalid certificate settings.',
+      code: 'VALIDATION_ERROR',
+    });
+  }
 });
 
 export default router;

@@ -723,6 +723,20 @@ const backupRecovery = (db: Database.Database): void => {
   `);
 };
 
+/**
+ * Results generation + certificates. Additive only:
+ * - exams.passPercentage: teacher-set pass mark % (default 40).
+ * - exams.resultsGeneratedAt/By: last "Generate results" stamp; generation
+ *   is idempotent and recomputed from stored sessions every time.
+ * Institution name/signature labels live in lab_settings (no migration).
+ */
+const resultsCertificates = (db: Database.Database): void => {
+  const add = (sql: string) => { try { db.exec(sql); } catch { /* exists */ } };
+  add('ALTER TABLE exams ADD COLUMN passPercentage REAL NOT NULL DEFAULT 40');
+  add('ALTER TABLE exams ADD COLUMN resultsGeneratedAt TEXT');
+  add('ALTER TABLE exams ADD COLUMN resultsGeneratedBy TEXT');
+};
+
 const MIGRATIONS: Migration[] = [
   { id: '001', name: 'baseline_schema', up: baseline },
   { id: '002', name: 'identity_roles_and_account_status', up: usersIdentityRoles },
@@ -748,6 +762,7 @@ const MIGRATIONS: Migration[] = [
   { id: '022', name: 'exam_launch', up: examLaunch },
   { id: '023', name: 'lab_agent', up: labAgent },
   { id: '024', name: 'backup_recovery', up: backupRecovery },
+  { id: '025', name: 'results_certificates', up: resultsCertificates },
 ];
 
 export function runMigrations(db: Database.Database): void {
