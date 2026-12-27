@@ -543,6 +543,10 @@ export function setupSocketHandlers(io: Server): void {
           return;
         }
         const details = typeof data?.details === 'string' ? data.details.slice(0, 200) : undefined;
+        const incidentId =
+          typeof data?.incidentId === 'string' && data.incidentId.length <= 64
+            ? data.incidentId
+            : undefined;
 
         const session = db.prepare('SELECT * FROM exam_sessions WHERE id=?').get(sdata.sessionId) as any;
         if (!session || session.status !== 'active') return;
@@ -560,6 +564,7 @@ export function setupSocketHandlers(io: Server): void {
           violationType,
           timestamp,
           details,
+          incidentId,
           sessionId: sdata.sessionId,
         };
 
@@ -567,7 +572,7 @@ export function setupSocketHandlers(io: Server): void {
 
         // One incident = one violation/penalty, however many browser events
         // it fired. The student screen is told the server count either way.
-        if (isDuplicateViolation(violations, violationType)) {
+        if (isDuplicateViolation(violations, violationType, Date.now(), incidentId)) {
           socket.emit('exam:violation_count', {
             violationCount: session.violationCount,
             counted: false,

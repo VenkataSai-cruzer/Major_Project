@@ -204,7 +204,11 @@ describe('Phase 1.3 — single-window lease', () => {
     const sessionId = started.body.id;
 
     // Second login (another browser/system) cannot start/resume the same exam.
+    // Pin the lease fresh: on a slow runner the 30s TTL could otherwise expire
+    // between start and this assertion and the block would correctly lift.
+    db.prepare('UPDATE exam_sessions SET leaseExpiresAt = ? WHERE id = ?').run(Date.now() + 30_000, sessionId);
     const secondLogin = await loginAgent(app, student.rollNo, student.password);
+    db.prepare('UPDATE exam_sessions SET leaseExpiresAt = ? WHERE id = ?').run(Date.now() + 30_000, sessionId);
     const blockedStart = await secondLogin.agent.post(`/api/exam/${examId}/session/start`);
     assert.equal(blockedStart.status, 409);
     assert.equal(blockedStart.body.code, 'EXAM_SESSION_ACTIVE_ELSEWHERE');
@@ -218,6 +222,7 @@ describe('Phase 1.3 — single-window lease', () => {
     await questionPromise;
 
     const secondSocket = await connectAuthenticated(studentCookie);
+    db.prepare('UPDATE exam_sessions SET leaseExpiresAt = ? WHERE id = ?').run(Date.now() + 30_000, sessionId);
     const alertPromise = waitFor(teacherSocket, 'teacher:security_alert');
     const errorPromise = waitFor(secondSocket, 'session:error');
     secondSocket.emit(SOCKET_EVENTS.STUDENT_JOIN, { sessionId });
@@ -316,18 +321,25 @@ describe('Phase 1.5 — teacher pause/stop enforced on the server', () => {
     });
     assert.equal((await socketError).code, 'EXAM_PAUSED');
 
-    // Simulate a 60-second pause, then resume: deadline moves by ~60s.
+    // Simulate a 60-second pause, then resume: deadline moves by the pause.
+    // Bound is measured, not assumed: shift = 60s + time until the resume
+    // handler ran, however slow the runner is.
+    const pausedAtMs = Date.now() - 60_000;
     db.prepare('UPDATE exams SET controlPausedAt = ? WHERE id = ?').run(
-      new Date(Date.now() - 60_000).toISOString(), examId
+      new Date(pausedAtMs).toISOString(), examId
     );
     const resumePromise = waitFor(studentSocket, SOCKET_EVENTS.EXAM_RESUME);
     teacherSocket.emit(SOCKET_EVENTS.EXAM_CONTROL, { action: 'resume', examId });
     await resumePromise;
+    const resumedByMs = Date.now();
     const row = db.prepare('SELECT deadlineAt, status FROM exam_sessions WHERE id = ?').get(sessionId) as {
       deadlineAt: string; status: string;
     };
     const shift = Date.parse(row.deadlineAt) - deadlineBefore;
-    assert.ok(shift >= 55_000 && shift <= 65_000, `pause time given back, shift=${shift}ms`);
+    assert.ok(
+      shift >= 60_000 && shift <= resumedByMs - pausedAtMs + 1000,
+      `pause time given back, shift=${shift}ms`
+    );
     assert.equal(row.status, 'active');
 
     // Answer works again after resume.

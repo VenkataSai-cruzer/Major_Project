@@ -182,7 +182,10 @@ describe('Phase 2.7 — final-state guard', () => {
     const firstEndTime = row.endTime;
 
     // Double complete + late violation must not move endTime, status, count or score.
-    await sleep(1100);
+    // Sentinel endTime: any overwrite is visible deterministically, no sleep.
+    db.prepare('UPDATE exam_sessions SET endTime = ? WHERE id = ?').run(
+      '2000-01-01T00:00:00.000Z', sessionId
+    );
     socket.emit(SOCKET_EVENTS.EXAM_COMPLETE);
     socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'TAB_SWITCH' });
     await socketBarrier(socket);
@@ -190,7 +193,8 @@ describe('Phase 2.7 — final-state guard', () => {
       .prepare('SELECT status, endTime, violationCount, score FROM exam_sessions WHERE id = ?')
       .get(sessionId) as any;
     assert.equal(row.status, 'submitted');
-    assert.equal(row.endTime, firstEndTime, 'double complete must not overwrite endTime');
+    assert.equal(row.endTime, '2000-01-01T00:00:00.000Z', 'double complete must not overwrite endTime');
+    void firstEndTime;
     assert.equal(row.violationCount, 0, 'violation after submit must not count');
     socket.disconnect();
 
@@ -208,7 +212,11 @@ describe('Phase 2.7 — final-state guard', () => {
     otherSocket.emit(SOCKET_EVENTS.STUDENT_JOIN, { sessionId: reviewSession });
     assert.equal((await errorPromise).code, 'SESSION_UNDER_REVIEW');
     otherSocket.emit(SOCKET_EVENTS.EXAM_COMPLETE);
-    await sleep(500);
+    // In-order barrier: a student EXAM_CONTROL is always answered FORBIDDEN,
+    // so when it arrives the earlier complete has been processed. No sleep.
+    const barrier = waitFor(otherSocket, 'auth:error');
+    otherSocket.emit(SOCKET_EVENTS.EXAM_CONTROL, { action: 'start', examId });
+    assert.equal((await barrier).code, 'FORBIDDEN');
     const reviewRow = db.prepare('SELECT status FROM exam_sessions WHERE id = ?').get(reviewSession) as any;
     assert.equal(reviewRow.status, 'under_review');
     otherSocket.disconnect();
@@ -352,10 +360,11 @@ describe('Phase 2.10 — violation dedupe, server warning count', () => {
     await joinQuestion;
     assert.equal((await joinCount).violationCount, 0);
 
-    // One physical tab switch fires blur + visibility + fullscreen together.
-    socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'WINDOW_BLUR' });
-    socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'TAB_SWITCH' });
-    socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'FULLSCREEN_EXIT' });
+    // One physical tab switch fires blur + visibility + fullscreen together,
+    // carrying one client incidentId (as the student UI sends).
+    socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'WINDOW_BLUR', incidentId: 'incident-1' });
+    socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'TAB_SWITCH', incidentId: 'incident-1' });
+    socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'FULLSCREEN_EXIT', incidentId: 'incident-1' });
     await socketBarrier(socket);
     let row = db
       .prepare('SELECT violationCount, score, status, violations FROM exam_sessions WHERE id = ?')
@@ -364,6 +373,17 @@ describe('Phase 2.10 — violation dedupe, server warning count', () => {
     assert.equal(row.score, 45, 'one penalty only');
     assert.equal(row.status, 'active', 'must not jump straight to under_review');
     assert.equal(JSON.parse(row.violations).length, 1);
+
+    // Same incident arriving late (slow network, past every time window) is
+    // still the same incident: age the stored violation, replay the id.
+    const aged = JSON.parse(row.violations);
+    aged[0].timestamp = new Date(Date.now() - 3600_000).toISOString();
+    db.prepare('UPDATE exam_sessions SET violations = ? WHERE id = ?').run(JSON.stringify(aged), sessionId);
+    socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'TAB_SWITCH', incidentId: 'incident-1' });
+    await socketBarrier(socket);
+    row = db.prepare('SELECT violationCount, score FROM exam_sessions WHERE id = ?').get(sessionId) as any;
+    assert.equal(row.violationCount, 1, 'late event of same incident must not recount');
+    assert.equal(row.score, 45);
 
     // DevTools size check repeats every 3s in the UI: repeats are deduped.
     socket.emit(SOCKET_EVENTS.VIOLATION, { violationType: 'DEVTOOLS_OPEN' });

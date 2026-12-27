@@ -68,11 +68,27 @@ export default function StudentExam() {
   }, []);
 
   // ─── Anti-Cheat Setup ─────────────────────────────────────────────────────
+  const focusIncident = useRef<{ id: string; at: number } | null>(null);
   const sendViolation = useCallback((violationType: string, details?: string) => {
     // Identity is bound to the authenticated socket server-side; only the event
     // type and optional details are sent from the client.
+    // One tab switch fires blur + visibility + fullscreen together: give those
+    // focus-loss events one incidentId so the server counts the incident once
+    // even if a slow network spaces the events out.
+    const FOCUS_LOSS = ['WINDOW_BLUR', 'TAB_SWITCH', 'FULLSCREEN_EXIT'];
+    let incidentId: string | undefined;
+    if (FOCUS_LOSS.includes(violationType)) {
+      const now = Date.now();
+      if (!focusIncident.current || now - focusIncident.current.at > 2000) {
+        focusIncident.current = {
+          id: `${now}-${Math.random().toString(36).slice(2, 10)}`,
+          at: now,
+        };
+      }
+      incidentId = focusIncident.current.id;
+    }
     const socket = getSocket();
-    socket.emit(SOCKET_EVENTS.VIOLATION, { violationType, details });
+    socket.emit(SOCKET_EVENTS.VIOLATION, { violationType, details, incidentId });
     // Count and warning come from the server (exam:violation_count): one
     // incident may fire several browser events but counts once, and the
     // count must survive refresh instead of restarting at zero.

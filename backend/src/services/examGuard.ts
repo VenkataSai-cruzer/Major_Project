@@ -192,10 +192,16 @@ export const VIOLATION_INCIDENT_WINDOW_MS = 5_000;
 export const VIOLATION_REPEAT_WINDOW_MS = 10_000;
 
 export function isDuplicateViolation(
-  violations: Array<{ violationType?: string; timestamp?: string }>,
+  violations: Array<{ violationType?: string; timestamp?: string; incidentId?: string }>,
   violationType: string,
-  now = Date.now()
+  now = Date.now(),
+  incidentId?: string
 ): boolean {
+  // One physical incident (e.g. one tab switch firing blur + visibility +
+  // fullscreen) carries one client incidentId. Dedupe on it regardless of
+  // network/server spacing: on a slow lab network those events can arrive
+  // more than the time window apart and must still count once.
+  if (incidentId && violations.some((v) => v.incidentId === incidentId)) return true;
   const last = violations[violations.length - 1];
   if (!last?.timestamp) return false;
   const lastAt = Date.parse(last.timestamp);

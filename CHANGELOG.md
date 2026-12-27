@@ -12,7 +12,9 @@
 - Empty/too-few-question exams cannot activate (minimum 1 per difficulty)
   or start a student session.
 - Violation dedupe: one tab-switch incident = one violation/penalty;
-  DevTools repeats deduped; warning count comes from the server.
+  DevTools repeats deduped; warning count comes from the server. Focus-loss
+  events carry one client incidentId, so a slow network spacing them out
+  cannot recount the same incident.
 - Waiting room waits for teacher Start (`startedAt`) or the scheduled
   window; no session/timer is created early.
 - `mustChangePassword` enforced on API and socket.

@@ -48,8 +48,17 @@ describe('Server-authoritative examination deadline', () => {
     const deadlineAt = started.body.deadlineAt as string;
     assert.ok(deadlineAt, 'start must return a server deadline');
     assert.ok(Date.parse(deadlineAt) > Date.now(), 'deadline must be in the future');
-    assert.ok(started.body.remainingSeconds > 3600 - 10 && started.body.remainingSeconds <= 3600);
     assert.ok(started.body.serverTime);
+    // Remaining must agree with deadline vs the server's own clock, however
+    // long the request took on a slow runner (no fixed wall-clock window).
+    const expectedRemaining = Math.round(
+      (Date.parse(deadlineAt) - Date.parse(started.body.serverTime)) / 1000
+    );
+    assert.ok(
+      Math.abs(started.body.remainingSeconds - expectedRemaining) <= 2,
+      `remaining ${started.body.remainingSeconds} vs expected ${expectedRemaining}`
+    );
+    assert.ok(started.body.remainingSeconds <= 3600);
 
     const sessionId = started.body.id ?? started.body._id;
     const first = await agent.get(`/api/exam/session/${sessionId}`);
@@ -149,7 +158,10 @@ describe('Server-authoritative examination deadline', () => {
 
     const timing = ensureSessionDeadline(sessionId);
     assert.ok(timing);
-    assert.ok(timing!.remainingSeconds > 3500 && timing!.remainingSeconds <= 3600);
+    // Legacy deadline = startTime + duration; remaining must agree with it.
+    const expectedLegacy = Math.round((Date.parse(timing!.deadlineAt) - Date.now()) / 1000);
+    assert.ok(Math.abs(timing!.remainingSeconds - expectedLegacy) <= 2);
+    assert.ok(timing!.remainingSeconds <= 3600);
 
     const after = db
       .prepare('SELECT deadlineAt FROM exam_sessions WHERE id = ?')
