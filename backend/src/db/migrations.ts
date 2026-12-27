@@ -698,6 +698,31 @@ const labAgent = (db: Database.Database): void => {
   `);
 };
 
+/**
+ * Phase 4 backup/recovery. Additive only:
+ * - backup_history: every backup attempt (auto/pre-exam/manual/restore
+ *   safety), success or failure, with size + integrity result. A failed
+ *   backup is recorded and alerted, never silent.
+ */
+const backupRecovery = (db: Database.Database): void => {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS backup_history (
+      id TEXT PRIMARY KEY,
+      filename TEXT,
+      trigger TEXT NOT NULL CHECK(trigger IN ('auto','pre-exam','exam-finish','manual','pre-restore','startup','drill')),
+      examId TEXT,
+      status TEXT NOT NULL CHECK(status IN ('success','failed')),
+      sizeBytes INTEGER,
+      integrity TEXT,
+      error TEXT,
+      prunedAt TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_backup_history_created
+      ON backup_history(createdAt DESC);
+  `);
+};
+
 const MIGRATIONS: Migration[] = [
   { id: '001', name: 'baseline_schema', up: baseline },
   { id: '002', name: 'identity_roles_and_account_status', up: usersIdentityRoles },
@@ -722,6 +747,7 @@ const MIGRATIONS: Migration[] = [
   { id: '021', name: 'device_role', up: deviceRole },
   { id: '022', name: 'exam_launch', up: examLaunch },
   { id: '023', name: 'lab_agent', up: labAgent },
+  { id: '024', name: 'backup_recovery', up: backupRecovery },
 ];
 
 export function runMigrations(db: Database.Database): void {

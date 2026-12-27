@@ -24,6 +24,7 @@ import uploadRoutes from './routes/upload';
 import certificateRoutes from './routes/certificate';
 import deviceEnrollRoutes from './routes/deviceEnroll';
 import agentRoutes from './routes/agent';
+import backupRoutes, { backupStatusRouter } from './routes/backup';
 import infrastructureRoutes from './infrastructure/router';
 import { authenticate, requireTeacher } from './middleware/auth';
 import { setupSocketHandlers } from './socket/handlers';
@@ -110,6 +111,9 @@ export function createApp(): express.Express {
   // Admin-only infrastructure plane. Authentication and role checks are applied
   // inside the router, so teachers and students receive 403 from the backend.
   app.use('/api/infrastructure', infrastructureRoutes);
+  // Phase 4 backup/recovery: teacher-visible status + admin console actions.
+  app.use('/api/backup', backupStatusRouter);
+  app.use('/api/admin/backup', backupRoutes);
 
   // Health + version: admin opens /api/health after an update to confirm the
   // new build is live on the lab server (all 70 PCs then get it on refresh).
@@ -127,6 +131,9 @@ export function createApp(): express.Express {
       commit: process.env.GIT_COMMIT || null,
       nodeEnv: process.env.NODE_ENV || 'development',
       uptimeSeconds: Math.round(process.uptime()),
+      backup: (() => { try { const b = require('./services/backup').getBackupStatus();
+        return { healthy: b.healthy, lastBackupAt: b.lastBackupAt, lastBackupAgeSeconds: b.lastBackupAgeSeconds };
+      } catch { return null; } })(),
       timestamp: new Date().toISOString(),
     });
   });

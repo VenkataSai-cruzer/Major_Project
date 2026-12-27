@@ -191,6 +191,12 @@ export default function TeacherDashboard() {
     };
     socket.on('teacher:security_alert', onSecurityAlert);
 
+    // Phase 4: a failed backup must be loud on the teacher screen too.
+    const onBackupAlert = (data: { message?: string; error?: string }) => {
+      toast.error(data.message || `Backup failed: ${data.error || 'unknown error'}`, { duration: 10000 });
+    };
+    socket.on('backup:alert', onBackupAlert);
+
     const onLaunchStatus = (data: LaunchStatus) => {
       if (data.examId === selectedExamIdRef.current) setLaunchStatus(data);
     };
@@ -271,6 +277,7 @@ export default function TeacherDashboard() {
       socket.off(SOCKET_EVENTS.VIOLATION_ALERT, onViolation);
       socket.off(SOCKET_EVENTS.STUDENT_PROGRESS, onProgress);
       socket.off('teacher:security_alert', onSecurityAlert);
+      socket.off('backup:alert', onBackupAlert);
       socket.off(SOCKET_EVENTS.LAUNCH_STATUS, onLaunchStatus);
       socket.off('teacher:control_ack', onControlAck);
       socket.off('control:error', onControlError);
