@@ -137,7 +137,7 @@ export default function StudentWaiting() {
         // Launched room: Start button appears on the launch screen; the
         // student presses it (identity approval still enforced server-side).
         setLaunchState((prev) =>
-          prev ? { ...prev, started: true, canStart: prev.identityApproved && prev.onAssignedPc !== false } : prev
+          prev ? { ...prev, started: true, canStart: prev.identityApproved && prev.onAssignedPc !== false && (!prev.sebRequired || !!prev.sebVerified || !!prev.sebFallbackAllowed) } : prev
         );
         toast.success('Exam started — press Start Exam');
         return;

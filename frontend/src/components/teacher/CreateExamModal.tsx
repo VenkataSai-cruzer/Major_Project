@@ -4,6 +4,7 @@ import { X, BookOpen } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { getApiError } from '../../lib/api';
 import { sectionKey, sectionLabel, type SectionSummary } from '../../lib/seating';
+import LockModeFields, { type LockMode } from './LockModeFields';
 
 interface Props {
   onClose: () => void;
@@ -17,6 +18,8 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
     duration: 3600,
     violationThreshold: 3,
     pointDeductionPerViolation: 5,
+    lockMode: 'browser' as LockMode,
+    sebFallbackAllowed: false,
   });
   const [loading, setLoading] = useState(false);
   // Optional: add registry section(s) right away (timetable slot = this
@@ -175,6 +178,12 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
               min={0} max={50}
             />
           </div>
+
+          <LockModeFields
+            lockMode={form.lockMode}
+            sebFallbackAllowed={form.sebFallbackAllowed}
+            onChange={(lockMode, sebFallbackAllowed) => setForm({ ...form, lockMode, sebFallbackAllowed })}
+          />
 
           <div>
             <label className="text-xs text-white/50 mb-1.5 block">

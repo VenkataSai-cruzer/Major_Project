@@ -21,6 +21,11 @@ import {
   setDeviceRole,
 } from '../services/devices';
 import {
+  generateSebConfig,
+  rotateSebQuitPassword,
+  sebAdminStatus,
+} from '../../services/seb';
+import {
   getDeviceEnforcementMode,
   isDeviceEnforcementActive,
   setDeviceEnforcementMode,
@@ -39,6 +44,70 @@ function fail(res: Response, error: unknown): void {
 
 router.get('/', (_req: AuthRequest, res: Response): void => {
   res.json({ devices: listDevices() });
+});
+
+
+// ─── Phase 5 strong lock (Safe Exam Browser) ────────────────────────────────
+// NOTE: registered before '/:id' so 'seb-config' is not read as a device id
+// (the pre-Phase-5 route sat after '/:id' and could never be reached).
+router.get('/seb/status', (_req: AuthRequest, res: Response): void => {
+  res.json({ seb: sebAdminStatus() });
+});
+
+router.post('/seb/quit-password', (req: AuthRequest, res: Response): void => {
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (password.length < 6 || password.length > 128) {
+    res.status(400).json({
+      error: 'Quit password must be 6 to 128 characters. Teachers use it to quit Safe Exam Browser.',
+      code: 'VALIDATION_ERROR',
+    });
+    return;
+  }
+  rotateSebQuitPassword(password);
+  logAudit({
+    eventType: 'DEVICE_REGISTERED',
+    actorId: req.user!.id,
+    actorRole: 'admin',
+    targetUserId: null,
+    ...requestMeta(req),
+    metadata: { action: 'seb_quit_password_rotated' },
+  });
+  res.json({ ok: true, seb: sebAdminStatus() });
+});
+
+/**
+ * Lab-wide .seb config download (admin, console PC). Generating registers
+ * the Config Key server-side, so the SEB server check accepts this config.
+ * startUrl may be the lab origin or full student launch URL.
+ */
+router.get('/seb-config', (req: AuthRequest, res: Response): void => {
+  const startUrl = typeof req.query.startUrl === 'string' ? req.query.startUrl : '';
+  let origin: string;
+  let fullStartUrl: string | undefined;
+  try {
+    const parsed = new URL(startUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocol');
+    origin = parsed.origin;
+    if (parsed.pathname !== '/' || parsed.search) fullStartUrl = startUrl;
+  } catch {
+    res.status(400).json({
+      error: 'startUrl must be the lab server address, e.g. http://192.168.1.10:5000/',
+      code: 'VALIDATION_ERROR',
+    });
+    return;
+  }
+  const generated = generateSebConfig({ origin, startUrl: fullStartUrl });
+  logAudit({
+    eventType: 'DEVICE_REGISTERED',
+    actorId: req.user!.id,
+    actorRole: 'admin',
+    targetUserId: null,
+    ...requestMeta(req),
+    metadata: { action: 'seb_config_generated', origin },
+  });
+  res.setHeader('Content-Type', 'application/x-seb');
+  res.setHeader('Content-Disposition', 'attachment; filename="secureassess-lab.seb"');
+  res.send(generated.plist);
 });
 
 router.get('/:id', (req: AuthRequest, res: Response): void => {
@@ -71,39 +140,6 @@ router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
   } catch (error) {
     fail(res, error);
   }
-});
-
-router.get('/seb-config', (req: AuthRequest, res: Response): void => {
-  const startUrl = typeof req.query.startUrl === 'string' ? req.query.startUrl : '';
-  if (!/^https?:\/\/[\w.-]+(?::\d+)?\/?$/.test(startUrl)) {
-    res.status(400).json({ error: 'startUrl must be the lab server address, e.g. http://192.168.1.10:5000/', code: 'VALIDATION_ERROR' });
-    return;
-  }
-  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const plist = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>startURL</key><string>${esc(startUrl)}</string>
-  <key>allowQuit</key><false/>
-  <key>quitURL</key><string>${esc(startUrl)}</string>
-  <key>enableBrowserWindowToolbar</key><false/>
-  <key>showMenuBar</key><false/>
-  <key>showTaskBar</key><false/>
-  <key>allowBrowsingBackForward</key><false/>
-  <key>newBrowserWindowByLinkPolicy</key><integer>0</integer>
-  <key>newBrowserWindowByScriptPolicy</key><integer>0</integer>
-  <key>enableJavaScript</key><true/>
-  <key>blockPopUpWindows</key><true/>
-  <key>allowDownloads</key><false/>
-  <key>allowUploads</key><false/>
-  <key>examSessionClearCookiesOnStart</key><true/>
-</dict>
-</plist>
-`;
-  res.setHeader('Content-Type', 'application/x-seb');
-  res.setHeader('Content-Disposition', 'attachment; filename="proctify-lab.seb"');
-  res.send(plist);
 });
 
 router.post('/bulk', async (req: AuthRequest, res: Response): Promise<void> => {

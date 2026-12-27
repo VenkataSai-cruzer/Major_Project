@@ -2,6 +2,7 @@ import db from '../db/database';
 import { examMaxMarks, examQuestionCount, isEligibleStudent } from './examGuard';
 import { getSeatAssignment, listSeatAssignments } from './seating';
 import { agentLaunchStates, isAgentOnline } from './agent';
+import { normalizeLockMode, sebGateForExam, type SebProof } from './seb';
 
 /**
  * Teacher launch command (NPTEL-style room launch).
@@ -63,6 +64,11 @@ export interface LaunchState {
   identityApproved: boolean;
   seatAssigned: boolean;
   onAssignedPc: boolean | null;
+  /** Phase 5 strong lock: 'seb' exams need Safe Exam Browser proof. */
+  lockMode: 'browser' | 'seb';
+  sebRequired: boolean;
+  sebVerified: boolean;
+  sebFallbackAllowed: boolean;
   student: {
     name: string;
     rollNo: string;
@@ -87,7 +93,8 @@ export interface LaunchState {
 export function launchStateForStudent(
   exam: any,
   studentId: string,
-  deviceDbId: string | null | undefined
+  deviceDbId: string | null | undefined,
+  sebProof?: SebProof
 ): LaunchState {
   const user = db
     .prepare('SELECT name, rollNo, photoUrl FROM users WHERE id = ?')
@@ -96,16 +103,21 @@ export function launchStateForStudent(
   const started = !!exam.startedAt;
   const identityApproved = seat ? seat.identityApproved : true;
   const onAssignedPc = seat ? !!deviceDbId && seat.deviceDbId === deviceDbId : null;
+  const seb = sebGateForExam(exam, sebProof ?? {});
   return {
     examId: exam.id,
     launched: !!exam.launchedAt,
     launchedAt: exam.launchedAt ?? null,
     started,
     startedAt: exam.startedAt ?? null,
-    canStart: started && identityApproved && onAssignedPc !== false,
+    canStart: started && identityApproved && onAssignedPc !== false && seb.allowed,
     identityApproved,
     seatAssigned: !!seat,
     onAssignedPc,
+    lockMode: normalizeLockMode(exam.lockMode),
+    sebRequired: seb.sebRequired,
+    sebVerified: seb.sebVerified,
+    sebFallbackAllowed: seb.fallbackAllowed,
     student: {
       name: seat?.name ?? user?.name ?? '',
       rollNo: seat?.rollNo ?? user?.rollNo ?? '',
@@ -176,6 +188,9 @@ export interface LaunchStatusRow {
   /** Latest agent launch command: pending/sent/acked/failed/expired/null. */
   agentCommandStatus: string | null;
   agentCommandDetail: string | null;
+  /** Safe Exam Browser on this PC (agent-reported): ready / missing / unknown. */
+  sebInstalled: boolean | null;
+  sebVersion: string | null;
 }
 
 export interface LaunchStatus {
@@ -187,6 +202,11 @@ export interface LaunchStatus {
   launchedCount: number;
   waitingCount: number;
   offlineCount: number;
+  lockMode: 'browser' | 'seb';
+  sebFallbackAllowed: boolean;
+  /** PCs (of seated rows) where the agent reports SEB installed. */
+  sebReadyCount: number;
+  sebMissingCount: number;
   rows: LaunchStatusRow[];
 }
 
@@ -200,7 +220,7 @@ export function launchStatus(exam: any): LaunchStatus {
 
   type Base = Omit<
     LaunchStatusRow,
-    'status' | 'fullscreen' | 'ackAt' | 'agentInstalled' | 'agentOnline' | 'agentVersion' | 'agentCommandStatus' | 'agentCommandDetail'
+    'status' | 'fullscreen' | 'ackAt' | 'agentInstalled' | 'agentOnline' | 'agentVersion' | 'agentCommandStatus' | 'agentCommandDetail' | 'sebInstalled' | 'sebVersion'
   > & { deviceDbId: string | null };
   let base: Base[];
   if (seats.length > 0) {
@@ -236,7 +256,7 @@ export function launchStatus(exam: any): LaunchStatus {
   const commandStates = agentLaunchStates(exam.id);
   const agentRows = new Map(
     (db
-      .prepare('SELECT id, agentCredentialHash, agentVersion, agentLastSeenAt FROM lab_devices')
+      .prepare('SELECT id, agentCredentialHash, agentVersion, agentLastSeenAt, sebInstalled, sebVersion FROM lab_devices')
       .all() as any[]).map((row) => [row.id, row])
   );
 
@@ -249,6 +269,11 @@ export function launchStatus(exam: any): LaunchStatus {
       agentVersion: agentRow?.agentVersion ?? null,
       agentCommandStatus: command?.status ?? null,
       agentCommandDetail: command?.detail ?? null,
+      sebInstalled:
+        agentRow?.sebInstalled === null || agentRow?.sebInstalled === undefined
+          ? null
+          : !!agentRow.sebInstalled,
+      sebVersion: agentRow?.sebVersion ?? null,
     };
     const ack = acks.get(row.studentId);
     if (ack) {
@@ -283,6 +308,10 @@ export function launchStatus(exam: any): LaunchStatus {
     launchedCount: rows.filter((row) => row.status === 'launched').length,
     waitingCount: rows.filter((row) => row.status === 'waiting_page_open').length,
     offlineCount: rows.filter((row) => row.status === 'not_open_offline').length,
+    lockMode: normalizeLockMode(exam.lockMode),
+    sebFallbackAllowed: !!exam.sebFallbackAllowed,
+    sebReadyCount: rows.filter((row) => row.sebInstalled === true).length,
+    sebMissingCount: rows.filter((row) => row.sebInstalled === false).length,
     rows,
   };
 }

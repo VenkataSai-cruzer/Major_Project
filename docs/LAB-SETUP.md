@@ -137,11 +137,20 @@ Use Chrome policy (Group Policy / registry) on student PCs:
 - `IncognitoModeAvailability`: 1 (disabled)
 - Force-install only approved extensions; block developer tools if IT allows.
 
-### Option C — Safe Exam Browser (strongest, Phase 5 completes it)
+### Option C — Safe Exam Browser (strongest, Phase 5)
 
-- Admin can download a ready config: `GET /api/infrastructure/devices/seb-config?startUrl=http://<server-IP>:5000/` (admin, console PC) → `proctify-lab.seb`.
-- Install Safe Exam Browser on student PCs. Put the `.seb` file as the **Exam** desktop shortcut: student clicks it only at exam time; it opens only the exam page, hides taskbar/address, blocks other windows; submit/quit returns to normal desktop. This launch-on-demand flow is the recommended end state.
-- Phase 5 adds server-side SEB key checking so the server refuses non-SEB browsers.
+Full guide: `docs/STRONG-LOCK-SEB.md`. Short version:
+
+- Install SEB once per student PC (`scripts/install-seb.ps1`, silent).
+- Admin sets the teacher quit password (Infrastructure → Safe Exam Browser).
+- Teacher selects **Safe Exam Browser (strong)** for the exam and presses
+  **Launch**: the Lab Agent fetches a fresh config from the server and opens
+  SEB full-window (no address bar/taskbar, quit needs teacher password).
+- The server verifies the SEB Config Key on start/question/answer/socket;
+  Chrome gets a clear "This exam needs Safe Exam Browser" screen.
+- Missing SEB on a PC is named on the teacher panel; browser fallback only
+  if the teacher explicitly allowed it. Normal class work is unaffected
+  outside exam time.
 
 ### Teacher Launch command (room launch, NPTEL-style)
 

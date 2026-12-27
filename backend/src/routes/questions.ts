@@ -8,6 +8,12 @@ import { requireStudentExamDevice } from '../middleware/deviceAuth';
 import { getNextQuestion } from '../services/adaptiveEngine';
 import { claimLease, ensureServedQuestion, sessionDeviceMismatch } from '../services/examGuard';
 import { isLaunchedNotStarted } from '../services/launch';
+import {
+  SEB_REQUIRED_MESSAGE,
+  absoluteRequestUrl,
+  sebGateForExam,
+  sebProofFromHeaders,
+} from '../services/seb';
 
 const router = Router();
 
@@ -45,7 +51,21 @@ router.get('/next/:sessionId', authenticate, requireLabWorkstation, requireStude
   }
 
   if (user.role === 'student') {
-    const exam = db.prepare('SELECT launchedAt, startedAt FROM exams WHERE id = ?').get(session.examId) as any;
+    const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(session.examId) as any;
+    // Strong lock: SEB exams serve no question to Chrome / direct API.
+    if (exam) {
+      const gate = sebGateForExam(
+        exam,
+        sebProofFromHeaders(
+          req.headers as Record<string, string | string[] | undefined>,
+          absoluteRequestUrl(req)
+        )
+      );
+      if (!gate.allowed) {
+        res.status(403).json({ error: SEB_REQUIRED_MESSAGE, code: 'SEB_REQUIRED', lockMode: 'seb' });
+        return;
+      }
+    }
     if (exam && isLaunchedNotStarted(exam)) {
       // Launch screen only: no question before teacher Start.
       res.status(409).json({ error: 'Your teacher has not started this examination yet. Please wait.', code: 'EXAM_NOT_STARTED' });

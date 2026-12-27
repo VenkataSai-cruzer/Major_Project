@@ -133,5 +133,8 @@ exam window full-window automatically (even if the browser was closed);
 PCs without the agent need the waiting page open. Students see identity +
 exam details, no Start button. Check the launch panel (`62/70 launched`,
 agent online/offline per PC); press **Retry launch** for PCs that were
-off. Invigilator approves identity, teacher presses **Start Exam**,
+off. For **Safe Exam Browser (strong)** exams the panel also shows SEB
+ready/missing per PC — install SEB once per PC first
+(`scripts/install-seb.ps1`, guide `docs/STRONG-LOCK-SEB.md`), set the
+teacher quit password in Admin → Infrastructure, and pilot one PC. Invigilator approves identity, teacher presses **Start Exam**,
 students press Start. Install the agent once per PC: docs/LAB-AGENT.md.

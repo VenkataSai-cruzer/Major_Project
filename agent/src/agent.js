@@ -7,9 +7,11 @@
  * set, launches/closes the exam window, and self-updates when idle.
  * Every command is acked ok or with a clear error — no silent failure.
  */
+const fs = require('fs');
 const path = require('path');
 const { validateCommand, buildLaunchUrl, CommandError } = require('./commands');
 const { compareVersions, validateBundle, stageBundle } = require('./update');
+const { sebStatus } = require('./launcher');
 
 const AGENT_VERSION = require('../package.json').version;
 
@@ -38,6 +40,7 @@ class LabAgent {
     this.stopped = false;
     this.timer = null;
     this.latestKnownVersion = null;
+    this.sebStatusFn = options.sebStatusFn || (() => sebStatus());
   }
 
   headers() {
@@ -67,12 +70,33 @@ class LabAgent {
   }
 
   async heartbeat() {
+    let seb = { installed: false, version: null };
+    try { seb = this.sebStatusFn() || seb; } catch { /* detection must not break heartbeat */ }
     const data = await this.api('POST', '/api/agent/heartbeat', {
       agentVersion: this.version,
       state: this.examOpen ? 'exam_open' : 'idle',
+      sebInstalled: !!seb.installed,
+      sebVersion: seb.version || undefined,
     });
     if (data && data.latestAgentVersion) this.latestKnownVersion = data.latestAgentVersion;
     return data;
+  }
+
+  /** GET a text body (the .seb config) with agent auth; clear error on failure. */
+  async apiText(route) {
+    const res = await this.fetchFn(`${this.config.serverUrl}${route}`, {
+      method: 'GET',
+      headers: this.headers(),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      let message = `Server returned ${res.status}`;
+      try { message = JSON.parse(text).error || message; } catch { /* keep default */ }
+      const error = new Error(message);
+      error.status = res.status;
+      throw error;
+    }
+    return text;
   }
 
   async ack(commandId, ok, detail) {
@@ -94,10 +118,12 @@ class LabAgent {
       case 'ping':
         return `pong agent ${this.version}`;
       case 'launch': {
+        const mode = command.payload.mode === 'seb' ? 'seb' : 'browser';
+        if (mode === 'seb') return this.launchSeb(command);
         const url = buildLaunchUrl(this.config.serverUrl, command.payload);
         const result = this.launcher.launch(url);
         this.examOpen = true;
-        return `exam window launched (pid ${result.pid ?? 'unknown'})`;
+        return `exam window launched in browser (pid ${result.pid ?? 'unknown'})`;
       }
       case 'close': {
         const closed = this.launcher.close();
@@ -111,6 +137,48 @@ class LabAgent {
       default:
         throw new CommandError('COMMAND_TYPE_NOT_ALLOWED', `Command type "${command.type}" is not allowed.`);
     }
+  }
+
+  /**
+   * SEB launch: fetch a fresh config from the lab server (updates reach all
+   * PCs automatically), write it locally, launch Safe Exam Browser.
+   * Missing SEB = clear acked error, unless the teacher explicitly allowed
+   * browser fallback for this exam — then Chrome launches and the ack says
+   * so, so the teacher panel names the fallback PC. Never silent.
+   */
+  async launchSeb(command) {
+    const { examId, handoffCode, sebFallbackAllowed } = command.payload;
+    const seb = (() => { try { return this.sebStatusFn(); } catch { return null; } })();
+    const sebPresent = this.launcher.sebPath !== undefined && this.launcher.sebPath !== null
+      ? true
+      : !!(seb && seb.installed);
+    if (!sebPresent) {
+      if (!sebFallbackAllowed) {
+        throw new Error(
+          `Safe Exam Browser is not installed on this PC (${this.config.name || this.config.deviceId}). ` +
+          'Install SEB or ask the teacher to allow browser fallback for this exam.'
+        );
+      }
+      const url = buildLaunchUrl(this.config.serverUrl, command.payload);
+      const result = this.launcher.launch(url);
+      this.examOpen = true;
+      return `SEB missing on this PC; browser fallback used (teacher allowed) (pid ${result.pid ?? 'unknown'})`;
+    }
+    const origin = new URL(this.config.serverUrl).origin;
+    const plist = await this.apiText(
+      `/api/agent/seb-config?examId=${encodeURIComponent(examId)}` +
+      `&handoffCode=${encodeURIComponent(handoffCode)}&origin=${encodeURIComponent(origin)}`
+    );
+    if (!plist.includes('<plist') || !plist.includes('startURL')) {
+      throw new Error('Server sent an invalid Safe Exam Browser config. Ask your teacher to launch again.');
+    }
+    const sebDir = path.join(this.installDir, 'seb');
+    fs.mkdirSync(sebDir, { recursive: true });
+    const configPath = path.join(sebDir, 'exam.seb');
+    fs.writeFileSync(configPath, plist, { mode: 0o600 });
+    const result = this.launcher.launchSeb(configPath);
+    this.examOpen = true;
+    return `exam window launched in Safe Exam Browser (pid ${result.pid ?? 'unknown'})`;
   }
 
   /** Poll once: heartbeat, run pending commands, ack each. */

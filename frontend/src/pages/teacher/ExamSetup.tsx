@@ -3,7 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Plus, Trash2, BookOpen, Users, Save, BarChart3 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api, { getApiError } from '../../lib/api';
+import api, { getApiError, getBlobApiError } from '../../lib/api';
+import LockModeFields, { type LockMode } from '../../components/teacher/LockModeFields';
 import DifficultyBadge from '../../components/ui/DifficultyBadge';
 
 interface Question {
@@ -28,6 +29,8 @@ interface ExamMeta {
   resultsPublished?: number;
   negativeMarking?: number;
   revealAnswers?: number;
+  lockMode?: string;
+  sebFallbackAllowed?: number;
 }
 
 /** ISO timestamp -> value accepted by <input type="datetime-local">. */
@@ -44,7 +47,8 @@ export default function ExamSetup() {
   const navigate = useNavigate();
   const [exam, setExam] = useState<ExamMeta | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [settings, setSettings] = useState({ instructions: '', start: '', end: '', negativeMarking: '0', revealAnswers: false });
+  const [settings, setSettings] = useState({ instructions: '', start: '', end: '', negativeMarking: '0', revealAnswers: false, lockMode: 'browser' as LockMode, sebFallbackAllowed: false });
+  const [downloadingSeb, setDownloadingSeb] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -70,6 +74,8 @@ export default function ExamSetup() {
         end: toLocalInput(examRes.data.scheduledEndAt),
         negativeMarking: String(examRes.data.negativeMarking ?? 0),
         revealAnswers: Number(examRes.data.revealAnswers) === 1,
+        lockMode: examRes.data.lockMode === 'seb' ? 'seb' : 'browser',
+        sebFallbackAllowed: Number(examRes.data.sebFallbackAllowed) === 1,
       });
       setQuestions(questionsRes.data);
     } catch (error) {
@@ -99,6 +105,8 @@ export default function ExamSetup() {
         scheduledEndAt: settings.end ? new Date(settings.end).toISOString() : null,
         negativeMarking: Number(settings.negativeMarking),
         revealAnswers: settings.revealAnswers,
+        lockMode: settings.lockMode,
+        sebFallbackAllowed: settings.sebFallbackAllowed,
       });
       setExam((prev) => ({ ...(prev ?? { title: '', status: 'draft' }), ...res.data.exam }));
       toast.success('Examination schedule and instructions saved.');
@@ -106,6 +114,25 @@ export default function ExamSetup() {
       toast.error(getApiError(error).message);
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const downloadSebConfig = async () => {
+    if (!examId || downloadingSeb) return;
+    setDownloadingSeb(true);
+    try {
+      const res = await api.get(`/exam/${examId}/seb-config`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data as Blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `secureassess-${examId}.seb`;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success('SEB config downloaded. The Lab Agent normally fetches this automatically at launch.');
+    } catch (error) {
+      toast.error((await getBlobApiError(error)).message);
+    } finally {
+      setDownloadingSeb(false);
     }
   };
 
@@ -248,6 +275,25 @@ export default function ExamSetup() {
               </span>
             </span>
           </label>
+
+          <div className="mt-4">
+            <LockModeFields
+              lockMode={settings.lockMode}
+              sebFallbackAllowed={settings.sebFallbackAllowed}
+              onChange={(lockMode, sebFallbackAllowed) =>
+                setSettings({ ...settings, lockMode, sebFallbackAllowed })
+              }
+            />
+            {settings.lockMode === 'seb' && (
+              <button
+                onClick={downloadSebConfig}
+                disabled={downloadingSeb}
+                className="btn-secondary mt-2 text-sm py-1.5 disabled:opacity-50"
+              >
+                {downloadingSeb ? 'Preparing…' : 'Download SEB config (.seb) for pilot PC'}
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center justify-between gap-3 mt-3">
             <p className="text-white/30 text-xs">

@@ -46,6 +46,16 @@ function validateCommand(command, seenNonces, now = Date.now()) {
     if (!HANDOFF_PATTERN.test(String(payload.handoffCode || ''))) {
       throw new CommandError('COMMAND_INVALID', 'Launch command has no valid handoff code.');
     }
+    // Phase 5 lock mode: only the two fixed modes, nothing else.
+    if (payload.mode !== undefined && payload.mode !== 'browser' && payload.mode !== 'seb') {
+      throw new CommandError('COMMAND_INVALID', 'Launch command lock mode is not allowed.');
+    }
+    if (
+      payload.sebFallbackAllowed !== undefined &&
+      typeof payload.sebFallbackAllowed !== 'boolean'
+    ) {
+      throw new CommandError('COMMAND_INVALID', 'Launch command fallback flag is not valid.');
+    }
     // Any URL in the payload is ignored on purpose: origin allowlist wins.
   }
   return { ...command, payload };

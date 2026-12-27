@@ -737,6 +737,38 @@ const resultsCertificates = (db: Database.Database): void => {
   add('ALTER TABLE exams ADD COLUMN resultsGeneratedBy TEXT');
 };
 
+/**
+ * Phase 5 strong lock (Safe Exam Browser). Additive only:
+ * - exams.lockMode: 'browser' (Chrome kiosk via Lab Agent, default) or 'seb'
+ *   (Safe Exam Browser required; server verifies the SEB Config Key hash).
+ * - exams.sebFallbackAllowed: teacher explicitly allows browser fallback on
+ *   PCs without SEB. Default 0 — never a silent downgrade.
+ * - lab_devices.sebInstalled/sebVersion: reported by the Lab Agent heartbeat
+ *   so the teacher launch panel shows SEB ready/missing per PC.
+ * - seb_accepted_keys: Config Keys of configs this server generated (lab-wide
+ *   examId NULL, per-exam, per-PC agent launch). Server-side only; rotating
+ *   the quit password clears them. Quit password hash lives in lab_settings.
+ */
+const strongLockSeb = (db: Database.Database): void => {
+  const add = (sql: string) => { try { db.exec(sql); } catch { /* exists */ } };
+  add("ALTER TABLE exams ADD COLUMN lockMode TEXT NOT NULL DEFAULT 'browser'");
+  add('ALTER TABLE exams ADD COLUMN sebFallbackAllowed INTEGER NOT NULL DEFAULT 0');
+  add('ALTER TABLE lab_devices ADD COLUMN sebInstalled INTEGER');
+  add('ALTER TABLE lab_devices ADD COLUMN sebVersion TEXT');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS seb_accepted_keys (
+      id TEXT PRIMARY KEY,
+      examId TEXT,
+      configKey TEXT NOT NULL,
+      origin TEXT,
+      expiresAt INTEGER,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_seb_accepted_keys_exam
+      ON seb_accepted_keys(examId, expiresAt);
+  `);
+};
+
 const MIGRATIONS: Migration[] = [
   { id: '001', name: 'baseline_schema', up: baseline },
   { id: '002', name: 'identity_roles_and_account_status', up: usersIdentityRoles },
@@ -763,6 +795,7 @@ const MIGRATIONS: Migration[] = [
   { id: '023', name: 'lab_agent', up: labAgent },
   { id: '024', name: 'backup_recovery', up: backupRecovery },
   { id: '025', name: 'results_certificates', up: resultsCertificates },
+  { id: '026', name: 'strong_lock_seb', up: strongLockSeb },
 ];
 
 export function runMigrations(db: Database.Database): void {

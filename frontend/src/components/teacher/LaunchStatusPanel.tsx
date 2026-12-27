@@ -1,5 +1,5 @@
 import { MonitorCheck, MonitorX, RefreshCw, Rocket } from 'lucide-react';
-import { agentRowLabel, launchRowLabel, type LaunchStatus } from '../../lib/launch';
+import { agentRowLabel, launchRowLabel, sebRowLabel, type LaunchStatus } from '../../lib/launch';
 
 interface Props {
   status: LaunchStatus | null;
@@ -43,6 +43,16 @@ export default function LaunchStatusPanel({ status, loading, error, onRetryLaunc
       {error && (
         <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-200">
           Could not load launch status: {error}
+        </p>
+      )}
+
+      {status?.lockMode === 'seb' && (
+        <p className="mb-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 px-4 py-2 text-sm text-indigo-100">
+          Strong lock: Safe Exam Browser required
+          {status.sebFallbackAllowed ? ' (browser fallback allowed by teacher)' : ''}.{' '}
+          {status.sebReadyCount ?? 0} PC(s) SEB ready, {status.sebMissingCount ?? 0} missing SEB.
+          {(status.sebMissingCount ?? 0) > 0 &&
+            ' Install SEB on missing PCs before Launch, or they will be refused and named below.'}
         </p>
       )}
 
@@ -108,6 +118,15 @@ export default function LaunchStatusPanel({ status, loading, error, onRetryLaunc
                         {row.status === 'launched' && !row.fullscreen ? ' (not full-window)' : ''}
                       </span>
                       <span className="block text-xs text-white/40">{agentRowLabel(row)}</span>
+                      {status.lockMode === 'seb' && (
+                        <span
+                          className={`block text-xs ${
+                            row.sebInstalled ? 'text-emerald-300/80' : 'font-semibold text-red-300'
+                          }`}
+                        >
+                          {sebRowLabel(row)}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}

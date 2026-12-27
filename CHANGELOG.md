@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased — feat/strong-lock-phase5
+
+### Added
+- **Phase 5 strong lock: Safe Exam Browser (SEB) + Lab Agent launch**
+  (migration 026). Teacher selects lock mode per exam: Browser window
+  (Chrome kiosk, default) or Safe Exam Browser (strong). No permanent
+  kiosk — lock only during the exam; students never see a URL.
+- **SEB config generation**: per-exam and lab-wide `.seb` configs generated
+  by the server (start URL = lab launch page, hashed teacher quit password,
+  no toolbar/taskbar/reload/back-forward, URL filter to lab server only,
+  `sendBrowserExamKey`). Admin download + teacher per-exam download; Lab
+  Agent fetches a fresh config at every Launch (config updates reach all
+  70 PCs automatically). Fixed the pre-existing seb-config route being
+  shadowed by `/:id`.
+- **Server Config Key check** (SEB spec): session start, question fetch,
+  answer submit and socket join refuse Chrome/direct API for SEB exams
+  (`SEB_REQUIRED`, clear student screen) unless valid
+  `X-SafeExamBrowser-ConfigKeyHash` / SEB JS-API proof is presented.
+  Optional pinned Browser Exam Key (`SEB_BROWSER_EXAM_KEY`). Quit-password
+  rotation invalidates old configs. Keys never sent to student frontend.
+- **Agent SEB launch** (agent v1.1.0, auto-update bundle file list kept
+  compatible): launch command carries lock mode; missing SEB is a clear
+  acked error naming the PC; browser fallback only when the teacher
+  explicitly allowed it, and the ack/panel names fallback PCs. Heartbeat
+  reports SEB installed/version; teacher launch panel shows SEB
+  ready/missing per PC. Close command quits SEB back to desktop.
+- UI: lock-mode selector in exam creation + Exam Setup, SEB config
+  download, student SEB-required screen, admin SEB panel (quit password,
+  status, lab config download).
+- Docs/scripts: `docs/STRONG-LOCK-SEB.md` (why SEB vs extension vs kiosk,
+  70-PC install, quit password, pilot checklist, honest limits),
+  `scripts/install-seb.ps1` silent install. Own Chrome extension NOT built
+  (weak alone, documented).
+- Tests: backend +10 SEB (config maths, header/JS-API proof, REST+socket
+  gates, fallback, settings/download/rotation), agent +4 (detection, mode
+  validation, SEB launch, missing/fallback), frontend +6, E2E SEB Chrome
+  block spec.
+
 ## Unreleased — feat/results-certificates-pdf (stacked on Phase 4)
 
 ### Added

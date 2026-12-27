@@ -21,6 +21,7 @@ import {
 import toast from 'react-hot-toast';
 import api, { getApiError } from '../../lib/api';
 import { enrollmentLink } from '../../lib/device';
+import SebAdminPanel from './SebAdminPanel';
 
 interface NetworkProfile {
   id: string;
@@ -1044,6 +1045,8 @@ export default function InfrastructurePage() {
             </div>
           </div>
         )}
+
+        <SebAdminPanel />
 
         <div className="card">
           <div className="flex items-center justify-between mb-4">

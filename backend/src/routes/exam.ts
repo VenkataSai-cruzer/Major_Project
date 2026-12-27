@@ -23,6 +23,40 @@ import {
   normalizeScheduledAt,
   validateScheduleWindow,
 } from '../services/examSettings';
+import {
+  SEB_REQUIRED_MESSAGE,
+  absoluteRequestUrl,
+  generateSebConfig,
+  normalizeLockMode,
+  sebGateForExam,
+  sebProofFromHeaders,
+} from '../services/seb';
+
+/**
+ * Phase 5 strong lock gate. When the teacher set lockMode='seb' (and did not
+ * allow browser fallback), session start / question fetch / answer submit
+ * require valid SEB Config Key proof — Chrome and direct API calls get a
+ * clear SEB_REQUIRED error, never a question.
+ */
+function sebBlocked(req: AuthRequest, res: Response, exam: any): boolean {
+  if (!exam || req.user!.role !== 'student') return false;
+  const proof = sebProofFromHeaders(
+    req.headers as Record<string, string | string[] | undefined>,
+    absoluteRequestUrl(req)
+  );
+  const gate = sebGateForExam(exam, proof);
+  if (gate.allowed) return false;
+  logAudit({
+    eventType: 'DEVICE_AUTH_FAILED',
+    actorId: req.user!.id,
+    actorRole: 'student',
+    targetUserId: null,
+    ...requestMeta(req),
+    metadata: { examId: exam.id, action: 'seb_required_blocked', path: req.path },
+  });
+  res.status(403).json({ error: SEB_REQUIRED_MESSAGE, code: 'SEB_REQUIRED', lockMode: 'seb' });
+  return true;
+}
 
 const router = Router();
 
@@ -99,11 +133,13 @@ router.post('/', authenticate, requireTeacher, (req: AuthRequest, res: Response)
   if (creator && creator.role === 'teacher') {
     assignedTeacherId = req.user!.id;
   }
+  const lockMode = normalizeLockMode(req.body?.lockMode);
+  const sebFallbackAllowed = lockMode === 'seb' && req.body?.sebFallbackAllowed ? 1 : 0;
   db.prepare(
     `INSERT INTO exams
        (id,title,description,duration,createdBy,assignedTeacherId,violationThreshold,pointDeductionPerViolation,
-        instructions,scheduledStartAt,scheduledEndAt,negativeMarking)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+        instructions,scheduledStartAt,scheduledEndAt,negativeMarking,lockMode,sebFallbackAllowed)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).run(
     id,
     title.trim().slice(0, 200),
@@ -116,7 +152,9 @@ router.post('/', authenticate, requireTeacher, (req: AuthRequest, res: Response)
     instructions,
     scheduledStartAt,
     scheduledEndAt,
-    negativeMarking
+    negativeMarking,
+    lockMode,
+    sebFallbackAllowed
   );
 
   logAudit({
@@ -189,6 +227,8 @@ router.get('/session/:sessionId', authenticate, requireLabWorkstation, requireSt
   }
 
   const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(session.examId) as any;
+  // Strong lock: an active SEB exam session serves no question to Chrome/API.
+  if (session.status === 'active' && sebBlocked(req, res, exam)) return;
   const currentQuestion =
     req.user!.role === 'student' && session.status === 'active'
       ? ensureServedQuestion(session)
@@ -236,6 +276,8 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, requireL
     res.status(400).json({ error: 'Session not active', code: 'INVALID_STATE' });
     return;
   }
+  const answerExam = db.prepare('SELECT * FROM exams WHERE id = ?').get(session.examId) as any;
+  if (sebBlocked(req, res, answerExam)) return;
 
   if (sessionDeviceMismatch(session, req.device?.id)) {
     res.status(409).json({
@@ -442,6 +484,8 @@ router.post('/:id/session/start', authenticate, requireStudent, requireLabWorkst
     res.status(400).json({ error: 'Exam is not active', code: 'INVALID_STATE' });
     return;
   }
+  // Strong lock first: no session/timer/question outside SEB for SEB exams.
+  if (sebBlocked(req, res, exam)) return;
   // Defence in depth: never create a stuck session for an empty exam.
   if (examQuestionCount(exam.id) === 0) {
     res.status(409).json({
@@ -721,7 +765,46 @@ router.get('/:id/launch-state', authenticate, requireStudent, requireLabWorkstat
     res.status(403).json({ error: 'You are not assigned to this examination.', code: 'EXAM_UNASSIGNED' });
     return;
   }
-  res.json(launchStateForStudent(exam, req.user!.id, req.device?.id));
+  const proof = sebProofFromHeaders(
+    req.headers as Record<string, string | string[] | undefined>,
+    absoluteRequestUrl(req)
+  );
+  res.json(launchStateForStudent(exam, req.user!.id, req.device?.id, proof));
+});
+
+// GET /api/exam/:id/seb-config — assigned teacher/admin downloads the
+// per-exam .seb config (also registers its Config Key for the server check).
+// The Lab Agent normally fetches this automatically at launch; this download
+// is the manual/pilot path. Origin comes from how the teacher reached the
+// server, so the start URL points at the real lab address.
+router.get('/:id/seb-config', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
+  const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(req.params.id) as any;
+  if (!exam) {
+    res.status(404).json({ error: 'Exam not found.', code: 'NOT_FOUND' });
+    return;
+  }
+  if (!canManageExam(req.user, exam)) {
+    res.status(403).json({ error: 'You can only manage your own examinations.', code: 'FORBIDDEN' });
+    return;
+  }
+  const host = req.headers.host;
+  if (!host) {
+    res.status(400).json({ error: 'Server address is not known. Open this page from the lab server address.', code: 'VALIDATION_ERROR' });
+    return;
+  }
+  const origin = `${req.protocol}://${host}`;
+  const generated = generateSebConfig({ origin, examId: exam.id });
+  logAudit({
+    eventType: 'EXAM_UPDATED',
+    actorId: req.user!.id,
+    actorRole: req.user!.role,
+    targetUserId: null,
+    ...requestMeta(req),
+    metadata: { examId: exam.id, action: 'seb_config_generated', origin },
+  });
+  res.setHeader('Content-Type', 'application/x-seb');
+  res.setHeader('Content-Disposition', `attachment; filename="secureassess-${exam.id}.seb"`);
+  res.send(generated.plist);
 });
 
 // GET /api/exam/:id/launch-status — teacher per-PC launch counts + rows:

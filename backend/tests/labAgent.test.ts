@@ -36,7 +36,7 @@ describe('SecureAssess Lab Agent', () => {
       .set(agentHeaders(pc.deviceId, agentCredential))
       .send({ agentVersion: '1.0.0', state: 'idle' });
     assert.equal(heartbeat.status, 200);
-    assert.equal(heartbeat.body.latestAgentVersion, '1.0.0');
+    assert.equal(heartbeat.body.latestAgentVersion, '1.1.0');
 
     const wrong = await request(app)
       .post('/api/agent/heartbeat')
@@ -147,7 +147,8 @@ describe('SecureAssess Lab Agent', () => {
       .get('/api/agent/package')
       .set(agentHeaders(pc.deviceId, agentCredential));
     assert.equal(pkg.status, 200);
-    assert.equal(pkg.body.version, '1.0.0');
+    assert.equal(pkg.body.version, '1.1.0');
+    assert.match(pkg.body.files['src/launcher.js'], /Safe Exam Browser/, 'update bundle carries SEB support');
     assert.ok(pkg.body.files['src/agent.js'].includes('LabAgent'));
     const crypto = await import('crypto');
     const hash = crypto.createHash('sha256').update(JSON.stringify(pkg.body.files)).digest('hex');
