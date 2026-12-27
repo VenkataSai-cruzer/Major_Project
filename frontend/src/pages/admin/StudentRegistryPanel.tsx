@@ -209,19 +209,19 @@ export default function StudentRegistryPanel() {
     <div className="space-y-6">
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="card h-fit">
-          <h2 className="font-semibold text-white flex items-center gap-2">
-            <Upload size={16} className="text-indigo-400" /> Import student registry (one-time setup)
+          <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+            <Upload size={16} className="text-brand-700" /> Import student registry (one-time setup)
           </h2>
-          <p className="text-white/40 text-xs mt-2 leading-relaxed">
+          <p className="text-slate-600 text-xs mt-2 leading-relaxed">
             Import every student once. Exams then pick class/section(s) from this registry — no
             per-exam imports. Re-importing updates students by registered number.
           </p>
-          <p className="text-white/40 text-xs mt-2 leading-relaxed">
-            Columns: <span className="font-mono text-white/60">registeredNumber</span> (or rollNo),{' '}
-            <span className="font-mono text-white/60">name, classYear, section</span>, optionally email,
+          <p className="text-slate-600 text-xs mt-2 leading-relaxed">
+            Columns: <span className="font-mono text-slate-700">registeredNumber</span> (or rollNo),{' '}
+            <span className="font-mono text-slate-700">name, classYear, section</span>, optionally email,
             department, photoUrl.
           </p>
-          <code className="block mt-3 bg-navy-950/70 border border-white/10 rounded-lg px-3 py-2 text-[11px] font-mono text-white/60 overflow-x-auto whitespace-nowrap">
+          <code className="block mt-3 bg-slate-900/50 border border-slate-200 rounded-lg px-3 py-2 text-[11px] font-mono text-slate-700 overflow-x-auto whitespace-nowrap">
             registeredNumber,name,classYear,section,department,photoUrl
           </code>
 
@@ -239,13 +239,13 @@ export default function StudentRegistryPanel() {
           {csvFile && (
             <button
               onClick={() => setCsvFile(null)}
-              className="mt-2 w-full text-center text-xs text-white/40 hover:text-white/70"
+              className="mt-2 w-full text-center text-xs text-slate-600 hover:text-slate-700"
             >
               Clear file (paste text instead)
             </button>
           )}
 
-          <label className="text-xs text-white/50 mt-4 mb-1 block" htmlFor="registry-csv-paste">
+          <label className="text-xs text-slate-600 mt-4 mb-1 block" htmlFor="registry-csv-paste">
             …or paste CSV text
           </label>
           <textarea
@@ -267,11 +267,11 @@ export default function StudentRegistryPanel() {
 
           {importError && (
             <div role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
-              <p className="text-red-300 text-xs">{importError}</p>
+              <p className="text-red-700 text-xs">{importError}</p>
               <button
                 onClick={importRegistry}
                 disabled={importing}
-                className="text-red-200 text-xs font-semibold mt-1 disabled:opacity-40"
+                className="text-red-700 text-xs font-semibold mt-1 disabled:opacity-40"
               >
                 Retry import
               </button>
@@ -279,42 +279,42 @@ export default function StudentRegistryPanel() {
           )}
 
           {importResult && (
-            <div className="mt-4 rounded-lg border border-white/10 bg-white/5 px-3 py-3" role="status">
-              <p className="text-white text-sm font-medium">Import report</p>
+            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3" role="status">
+              <p className="text-slate-900 text-sm font-medium">Import report</p>
               <div className="flex flex-wrap gap-1.5 mt-2 text-xs">
-                <span className="bg-white/5 border border-white/10 rounded-full px-2.5 py-1 text-white/70">
+                <span className="bg-slate-50 border border-slate-200 rounded-full px-2.5 py-1 text-slate-700">
                   {importResult.summary.totalRows} rows
                 </span>
-                <span className="bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1 text-emerald-300">
+                <span className="bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1 text-emerald-700">
                   {importResult.summary.created} created
                 </span>
-                <span className="bg-indigo-500/10 border border-indigo-500/30 rounded-full px-2.5 py-1 text-indigo-300">
+                <span className="bg-brand-500/10 border border-brand-500/30 rounded-full px-2.5 py-1 text-brand-700">
                   {importResult.summary.reused} reused/updated
                 </span>
-                <span className="bg-red-500/10 border border-red-500/30 rounded-full px-2.5 py-1 text-red-300">
+                <span className="bg-red-500/10 border border-red-500/30 rounded-full px-2.5 py-1 text-red-700">
                   {importResult.summary.rejected} rejected
                 </span>
               </div>
               {importResult.rejected.length > 0 ? (
-                <ul className="mt-3 space-y-1 text-xs text-red-300/90 max-h-40 overflow-y-auto">
+                <ul className="mt-3 space-y-1 text-xs text-red-700/90 max-h-40 overflow-y-auto">
                   {importResult.rejected.map((row, index) => (
                     <li key={index}>{formatRejectedRow(row)}</li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-emerald-300/80 text-xs mt-3">No rows rejected.</p>
+                <p className="text-emerald-700/80 text-xs mt-3">No rows rejected.</p>
               )}
             </div>
           )}
         </div>
 
         <div className="xl:col-span-2 card p-0 overflow-hidden">
-          <div className="px-6 py-4 border-b border-white/10">
+          <div className="px-6 py-4 border-b border-slate-200">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-semibold text-white flex items-center gap-2">
-                <Users size={16} className="text-indigo-400" /> Student registry
+              <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                <Users size={16} className="text-brand-700" /> Student registry
               </h2>
-              <span className="text-white/40 text-sm">
+              <span className="text-slate-600 text-sm">
                 {totalStudents} students · {sections.length} class/section group{sections.length === 1 ? '' : 's'}
               </span>
             </div>
@@ -323,7 +323,7 @@ export default function StudentRegistryPanel() {
                 {sections.map((entry) => (
                   <span
                     key={`${entry.classYear}-${entry.section}`}
-                    className="bg-white/5 border border-white/10 rounded-full px-2.5 py-1 text-xs text-white/60"
+                    className="bg-slate-50 border border-slate-200 rounded-full px-2.5 py-1 text-xs text-slate-700"
                   >
                     {sectionLabel(entry)} · {entry.count}
                   </span>
@@ -332,7 +332,7 @@ export default function StudentRegistryPanel() {
             )}
             <div className="flex flex-col lg:flex-row gap-3 mt-4">
               <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
@@ -380,8 +380,8 @@ export default function StudentRegistryPanel() {
             </div>
             {loadError && (
               <div role="alert" className="mt-3 flex items-start justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
-                <p className="text-red-300 text-xs">{loadError}</p>
-                <button onClick={load} disabled={loading} className="shrink-0 text-red-200 text-xs font-semibold disabled:opacity-40">
+                <p className="text-red-700 text-xs">{loadError}</p>
+                <button onClick={load} disabled={loading} className="shrink-0 text-red-700 text-xs font-semibold disabled:opacity-40">
                   Retry
                 </button>
               </div>
@@ -389,9 +389,9 @@ export default function StudentRegistryPanel() {
           </div>
 
           {loading && students.length === 0 ? (
-            <p className="text-white/30 text-sm py-12 text-center">Loading registry…</p>
+            <p className="text-slate-500 text-sm py-12 text-center">Loading registry…</p>
           ) : students.length === 0 ? (
-            <p className="text-white/30 text-sm py-12 text-center px-6">
+            <p className="text-slate-500 text-sm py-12 text-center px-6">
               {search || classYearFilter || sectionFilter
                 ? 'No students match these filters.'
                 : 'Registry is empty. Import the student CSV once (left) to set up every class and section.'}
@@ -399,7 +399,7 @@ export default function StudentRegistryPanel() {
           ) : (
             <div className="overflow-auto max-h-[560px]">
               <table className="w-full text-sm">
-                <thead className="bg-white/5 text-white/40 text-xs uppercase tracking-wider">
+                <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
                   <tr>
                     <th className="text-left px-6 py-3">Student</th>
                     <th className="text-left px-6 py-3">Class / Section</th>
@@ -410,23 +410,23 @@ export default function StudentRegistryPanel() {
                 </thead>
                 <tbody>
                   {students.map((student) => (
-                    <tr key={student.id} className="border-t border-white/5 hover:bg-white/5">
+                    <tr key={student.id} className="border-t border-slate-200 hover:bg-slate-50">
                       <td className="px-6 py-3">
                         <div className="flex items-center gap-3">
                           <StudentAvatar name={student.name} photoUrl={student.photoUrl} />
                           <div>
-                            <p className="text-white font-medium">{student.name}</p>
-                            <p className="text-white/40 text-xs">{student.rollNo}</p>
+                            <p className="text-slate-900 font-medium">{student.name}</p>
+                            <p className="text-slate-600 text-xs">{student.rollNo}</p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-3 text-white/60">{sectionLabel(student)}</td>
-                      <td className="px-6 py-3 text-white/60">{student.department || '—'}</td>
+                      <td className="px-6 py-3 text-slate-700">{sectionLabel(student)}</td>
+                      <td className="px-6 py-3 text-slate-700">{student.department || '—'}</td>
                       <td className="px-6 py-3">
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs capitalize ${
                             student.status === 'active'
-                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                              ? 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30'
                               : 'bg-orange-500/15 text-orange-400 border-orange-500/30'
                           }`}
                         >
@@ -437,7 +437,7 @@ export default function StudentRegistryPanel() {
                         <div className="flex items-center justify-end gap-3 whitespace-nowrap">
                           <button
                             onClick={() => startEdit(student)}
-                            className="text-indigo-300 hover:text-indigo-200 text-xs inline-flex items-center gap-1"
+                            className="text-brand-700 hover:text-brand-700 text-xs inline-flex items-center gap-1"
                           >
                             <Pencil size={13} /> Edit
                           </button>
@@ -453,7 +453,7 @@ export default function StudentRegistryPanel() {
                             <button
                               onClick={() => toggleStatus(student)}
                               disabled={busyId === student.id}
-                              className="text-emerald-300 hover:text-emerald-200 text-xs inline-flex items-center gap-1 disabled:opacity-40"
+                              className="text-emerald-700 hover:text-emerald-700 text-xs inline-flex items-center gap-1 disabled:opacity-40"
                             >
                               <UserCheck size={13} /> {busyId === student.id ? 'Reactivating…' : 'Reactivate'}
                             </button>
@@ -470,20 +470,20 @@ export default function StudentRegistryPanel() {
       </div>
 
       {editing && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="card w-full max-w-md" role="dialog" aria-label={`Edit ${editing.name}`}>
+        <div className="modal-overlay">
+          <div className="card modal-panel max-w-md" role="dialog" aria-label={`Edit ${editing.name}`}>
             <div className="flex items-center justify-between mb-1">
-              <h3 className="font-bold text-white">Edit student</h3>
-              <button onClick={() => setEditing(null)} className="text-white/40 hover:text-white" aria-label="Close edit">
+              <h3 className="font-bold text-slate-900">Edit student</h3>
+              <button onClick={() => setEditing(null)} className="text-slate-600 hover:text-slate-900" aria-label="Close edit">
                 <X size={18} />
               </button>
             </div>
-            <p className="text-white/40 text-xs mb-4">
+            <p className="text-slate-600 text-xs mb-4">
               Registered number {editing.rollNo} stays the same — it is the student’s identity.
             </p>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs text-white/50 mb-1.5" htmlFor="registry-edit-name">Name</label>
+                <label className="block text-xs text-slate-600 mb-1.5" htmlFor="registry-edit-name">Name</label>
                 <input
                   id="registry-edit-name"
                   className="input"
@@ -493,7 +493,7 @@ export default function StudentRegistryPanel() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-white/50 mb-1.5" htmlFor="registry-edit-class">Class / Year</label>
+                  <label className="block text-xs text-slate-600 mb-1.5" htmlFor="registry-edit-class">Class / Year</label>
                   <input
                     id="registry-edit-class"
                     className="input"
@@ -503,7 +503,7 @@ export default function StudentRegistryPanel() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-white/50 mb-1.5" htmlFor="registry-edit-section">Section</label>
+                  <label className="block text-xs text-slate-600 mb-1.5" htmlFor="registry-edit-section">Section</label>
                   <input
                     id="registry-edit-section"
                     className="input"
@@ -514,7 +514,7 @@ export default function StudentRegistryPanel() {
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-white/50 mb-1.5" htmlFor="registry-edit-dept">Department</label>
+                <label className="block text-xs text-slate-600 mb-1.5" htmlFor="registry-edit-dept">Department</label>
                 <input
                   id="registry-edit-dept"
                   className="input"
@@ -523,7 +523,7 @@ export default function StudentRegistryPanel() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-white/50 mb-1.5" htmlFor="registry-edit-photo">Photo URL</label>
+                <label className="block text-xs text-slate-600 mb-1.5" htmlFor="registry-edit-photo">Photo URL</label>
                 <input
                   id="registry-edit-photo"
                   className="input"

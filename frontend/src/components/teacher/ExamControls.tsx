@@ -66,7 +66,7 @@ export default function ExamControls({ examStatus, onControl, disabled = false, 
       <button
         onClick={() => onControl('launch')}
         disabled={disabled}
-        className="flex items-center gap-2 bg-indigo-600/90 hover:bg-indigo-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-all disabled:opacity-40"
+        className="flex items-center gap-2 bg-brand-600/90 hover:bg-indigo-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold transition-all disabled:opacity-40"
         title="Open the exam room full-window on every student PC (identity + exam details, no Start until you press Start)"
       >
         <Rocket size={14} /> {launched ? 'Retry launch' : 'Launch exam'}

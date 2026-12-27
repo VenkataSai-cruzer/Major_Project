@@ -1,7 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { ProtectedRoute } from './components/RouteGuards';
-import PortalSelectPage from './pages/PortalSelectPage';
-import StudentLoginPage from './pages/StudentLoginPage';
+import StudentLobbyPage from './pages/StudentLobbyPage';
 import RegisterPage from './pages/RegisterPage';
 import AccountTokenPage from './pages/AccountTokenPage';
 import AccountSettingsPage from './pages/AccountSettingsPage';
@@ -9,32 +8,32 @@ import StudentExam from './pages/student/StudentExam';
 import StudentWaiting from './pages/student/StudentWaiting';
 import ExamComplete from './pages/student/ExamComplete';
 import LabWorkstationGate from './components/student/LabWorkstationGate';
+import PageTransition from './components/ui/PageTransition';
 import DeviceEnrollPage from './pages/DeviceEnrollPage';
 
 /**
- * Candidate / portal application. Admin and teacher are separate builds
- * (admin.html and teacher.html) served by the same backend and database.
+ * Student application. The root address is the passwordless lobby itself —
+ * no login, no portal directory, no mention of any other sign-in.
+ * Teacher and admin are separate builds at their own addresses.
  */
 export default function App() {
   return (
+    <PageTransition>
     <Routes>
-      {/* Portal directory and candidate sign-in */}
-      <Route path="/login" element={<PortalSelectPage />} />
-      <Route path="/admin/login" element={<Navigate to="/login" replace />} />
-      <Route path="/teacher/login" element={<Navigate to="/login" replace />} />
-      <Route path="/staff/login" element={<Navigate to="/login" replace />} />
-      <Route path="/student/login" element={<StudentLoginPage />} />
+      <Route path="/" element={<StudentLobbyPage />} />
+      {/* Old bookmarks land on the same entry screen, never a chooser. */}
+      <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route path="/student/login" element={<Navigate to="/" replace />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/account/activate" element={<AccountTokenPage mode="activate" />} />
       <Route path="/account/reset" element={<AccountTokenPage mode="reset" />} />
       {/* Public one-time lab-PC enrollment (no login; code in URL fragment) */}
       <Route path="/device-enroll" element={<DeviceEnrollPage />} />
 
-      {/* Candidate portal */}
       <Route
         path="/student"
         element={
-          <ProtectedRoute roles={['student']} loginPath="/student/login">
+          <ProtectedRoute roles={['student']} loginPath="/">
             <LabWorkstationGate>
               <StudentWaiting />
             </LabWorkstationGate>
@@ -44,20 +43,17 @@ export default function App() {
       <Route
         path="/student/exam/:sessionId"
         element={
-          <ProtectedRoute roles={['student']} loginPath="/student/login">
+          <ProtectedRoute roles={['student']} loginPath="/">
             <LabWorkstationGate>
               <StudentExam />
             </LabWorkstationGate>
           </ProtectedRoute>
         }
       />
-      <Route path="/student/complete/:sessionId" element={<ProtectedRoute roles={['student']} loginPath="/student/login"><ExamComplete /></ProtectedRoute>} />
-
-      {/* Candidate account settings */}
-      <Route path="/account/settings" element={<ProtectedRoute loginPath="/login" allowPasswordChange><AccountSettingsPage /></ProtectedRoute>} />
-
-      <Route path="/" element={<Navigate to="/login" replace />} />
-      <Route path="*" element={<Navigate to="/login" replace />} />
+      <Route path="/student/complete/:sessionId" element={<ProtectedRoute roles={['student']} loginPath="/"><ExamComplete /></ProtectedRoute>} />
+      <Route path="/account/settings" element={<ProtectedRoute loginPath="/" allowPasswordChange><AccountSettingsPage /></ProtectedRoute>} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </PageTransition>
   );
 }

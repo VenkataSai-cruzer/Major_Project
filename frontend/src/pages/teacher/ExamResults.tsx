@@ -89,11 +89,11 @@ interface AuditEvent {
 }
 
 const STATUS_STYLES: Record<string, string> = {
-  submitted: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  under_review: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  disqualified: 'bg-red-500/15 text-red-400 border-red-500/30',
-  active: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
-  not_started: 'bg-white/10 text-white/50 border-white/20',
+  submitted: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30',
+  under_review: 'bg-amber-500/15 text-amber-700 border-amber-500/30',
+  disqualified: 'bg-red-500/15 text-red-700 border-red-500/30',
+  active: 'bg-brand-500/15 text-brand-700 border-brand-500/30',
+  not_started: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
 const statusLabel = (status: string) => status.replace(/_/g, ' ');
@@ -224,12 +224,12 @@ export default function ExamResults() {
   const exportViolations = () => downloadReport('reports/violations', `violations-${examId}.csv`);
 
   return (
-    <div className="min-h-screen bg-navy-950 flex flex-col">
-      <header className="border-b border-navy-800/50 px-6 py-4 flex items-center justify-between">
+    <div className="min-h-screen bg-slate-100 flex flex-col">
+      <header className="app-header px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <BarChart3 className="w-7 h-7 text-indigo-400" />
-          <h1 className="text-xl font-bold text-white">{data?.exam.title || 'Examination'}</h1>
-          <span className="text-white/30 text-sm">/ Results</span>
+          <BarChart3 className="w-7 h-7 text-brand-700" />
+          <h1 className="text-xl font-bold text-slate-900">{data?.exam.title || 'Examination'}</h1>
+          <span className="text-slate-500 text-sm">/ Results</span>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -302,50 +302,50 @@ export default function ExamResults() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
         {loading && !data ? (
-          <p className="text-white/30 text-sm py-16 text-center">Loading results...</p>
+          <p className="text-slate-500 text-sm py-16 text-center">Loading results...</p>
         ) : !data ? (
-          <p className="text-red-400 text-sm py-16 text-center">Results could not be loaded.</p>
+          <p className="text-red-700 text-sm py-16 text-center">Results could not be loaded.</p>
         ) : (
           <>
             <div className="card">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
-                  <p className="text-white/40 text-xs uppercase tracking-wide">Result visibility</p>
-                  <p className="text-white font-semibold mt-1 flex items-center gap-2">
+                  <p className="text-slate-600 text-xs uppercase tracking-wide">Result visibility</p>
+                  <p className="text-slate-900 font-semibold mt-1 flex items-center gap-2">
                     {data.exam.resultsPublished ? (
                       <>
-                        <CheckCircle2 size={16} className="text-emerald-400" /> Published to students
+                        <CheckCircle2 size={16} className="text-emerald-700" /> Published to students
                       </>
                     ) : (
                       <>Not published — students cannot see these results</>
                     )}
                   </p>
                 </div>
-                <div className="text-sm text-white/50">
-                  Max marks: <span className="text-white">{data.exam.maxMarks}</span> · Exam status:{' '}
-                  <span className="text-white capitalize">{data.exam.status}</span>
+                <div className="text-sm text-slate-600">
+                  Max marks: <span className="text-slate-900">{data.exam.maxMarks}</span> · Exam status:{' '}
+                  <span className="text-slate-900 capitalize">{data.exam.status}</span>
                   {data.exam.negativeMarking > 0 && (
-                    <span className="text-amber-300"> · Negative marking {Math.round(data.exam.negativeMarking * 100)}%</span>
+                    <span className="text-amber-700"> · Negative marking {Math.round(data.exam.negativeMarking * 100)}%</span>
                   )}
                 </div>
               </div>
               {data.exam.scheduledEndAt && (
-                <p className="text-white/30 text-xs mt-3">
+                <p className="text-slate-500 text-xs mt-3">
                   Window: {new Date(data.exam.scheduledStartAt || data.exam.scheduledEndAt).toLocaleString()} —{' '}
                   {new Date(data.exam.scheduledEndAt).toLocaleString()}
                 </p>
               )}
-              <div className="flex flex-wrap items-end gap-3 mt-4 pt-4 border-t border-white/10">
-                <label className="text-xs text-white/50">
+              <div className="flex flex-wrap items-end gap-3 mt-4 pt-4 border-t border-slate-200">
+                <label className="text-xs text-slate-600">
                   Pass percentage
                   <span className="flex items-center gap-1 mt-1">
                     <input
                       type="number" min={0} max={100} value={passPercentage}
                       onChange={(e) => setPassPercentage(e.target.value)}
-                      className="w-20 rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-sm text-white"
+                      className="w-20 rounded-lg bg-slate-50 border border-slate-200 px-2 py-1.5 text-sm text-slate-900"
                       aria-label="Pass percentage"
                     />
-                    <span className="text-white/40">%</span>
+                    <span className="text-slate-600">%</span>
                   </span>
                 </label>
                 <button
@@ -355,7 +355,7 @@ export default function ExamResults() {
                 >
                   <Sparkles size={15} /> {generating ? 'Generating...' : 'Generate results'}
                 </button>
-                <p className="text-white/30 text-xs">
+                <p className="text-slate-500 text-xs">
                   {data.exam.resultsGeneratedAt
                     ? `Last generated ${new Date(data.exam.resultsGeneratedAt).toLocaleString()}. Safe to generate again after any change.`
                     : 'Computes rank, grade and pass/fail for this exam. Safe to generate again after any change.'}
@@ -378,28 +378,28 @@ export default function ExamResults() {
                 { label: 'Topper', value: data.summary.topper ? data.summary.topper.name : '—' },
               ].map((stat) => (
                 <div key={stat.label} className="card">
-                  <p className="text-white/40 text-xs">{stat.label}</p>
-                  <p className="text-2xl font-bold text-white mt-1">{stat.value}</p>
+                  <p className="text-slate-600 text-xs">{stat.label}</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{stat.value}</p>
                 </div>
               ))}
             </div>
 
             <div className="card p-0 overflow-hidden">
-              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-                <h2 className="font-semibold text-white flex items-center gap-2">
-                  <Users size={16} className="text-indigo-400" /> Candidate results
+              <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                  <Users size={16} className="text-brand-700" /> Candidate results
                 </h2>
-                <span className="text-white/30 text-sm">
+                <span className="text-slate-500 text-sm">
                   {data.summary.withViolations} with violation{data.summary.withViolations === 1 ? '' : 's'}
                 </span>
               </div>
 
               {data.results.length === 0 ? (
-                <p className="text-white/30 text-sm py-10 text-center">No candidates assigned to this examination.</p>
+                <p className="text-slate-500 text-sm py-10 text-center">No candidates assigned to this examination.</p>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="table-wrap">
                   <table className="w-full text-sm">
-                    <thead className="bg-white/5 text-white/40 text-xs uppercase tracking-wider">
+                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
                       <tr>
                         <th className="text-left px-4 py-3">Rank</th>
                         <th className="text-left px-4 py-3">Candidate</th>
@@ -414,11 +414,11 @@ export default function ExamResults() {
                     </thead>
                     <tbody>
                       {data.results.map((row) => (
-                        <tr key={row.studentId} className="border-t border-white/5">
-                          <td className="px-4 py-3 text-white font-semibold">{row.rank ?? '—'}</td>
+                        <tr key={row.studentId} className="border-t border-slate-200">
+                          <td className="px-4 py-3 text-slate-900 font-semibold">{row.rank ?? '—'}</td>
                           <td className="px-4 py-3">
-                            <p className="text-white font-medium">{row.name}</p>
-                            <p className="text-white/40 text-xs">
+                            <p className="text-slate-900 font-medium">{row.name}</p>
+                            <p className="text-slate-600 text-xs">
                               {row.rollNo}
                               {row.section ? ` · ${row.section}` : ''}
                               {row.department ? ` · ${row.department}` : ''}
@@ -433,24 +433,24 @@ export default function ExamResults() {
                               {statusLabel(row.sessionStatus)}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-white">
+                          <td className="px-4 py-3 text-slate-900">
                             {row.percentage === null ? '—' : `${row.score} / ${data.exam.maxMarks}`}
                           </td>
-                          <td className="px-4 py-3 text-white/70">
+                          <td className="px-4 py-3 text-slate-700">
                             {row.percentage === null ? '—' : `${row.percentage}% · ${row.grade}`}
                           </td>
                           <td className={`px-4 py-3 font-medium ${
-                            row.result === 'Pass' ? 'text-emerald-400'
-                            : row.result === 'Fail' || row.result === 'Disqualified' ? 'text-red-400'
-                            : 'text-white/50'
+                            row.result === 'Pass' ? 'text-emerald-700'
+                            : row.result === 'Fail' || row.result === 'Disqualified' ? 'text-red-700'
+                            : 'text-slate-600'
                           }`}>
                             {row.result}
                           </td>
-                          <td className="px-4 py-3 text-white/60">
+                          <td className="px-4 py-3 text-slate-700">
                             {row.answeredCount}
                             {row.answeredCount > 0 ? ` (${row.correctCount} correct)` : ''}
                           </td>
-                          <td className={`px-4 py-3 ${row.violationCount > 0 ? 'text-amber-300' : 'text-white/40'}`}>
+                          <td className={`px-4 py-3 ${row.violationCount > 0 ? 'text-amber-700' : 'text-slate-600'}`}>
                             {row.violationCount}
                           </td>
                           <td className="px-4 py-3">
@@ -461,7 +461,7 @@ export default function ExamResults() {
                                   `result-${row.rollNo}.pdf`, 'Result PDF')}
                                 disabled={!row.sessionId || downloading !== null}
                                 title={row.sessionId ? 'Download this student result PDF' : 'No attempt yet'}
-                                className="text-xs text-indigo-300 hover:text-indigo-200 disabled:opacity-30 flex items-center gap-1"
+                                className="text-xs text-brand-700 hover:text-brand-700 disabled:opacity-30 flex items-center gap-1"
                               >
                                 <FileText size={13} />
                                 {downloading === `results/student/${row.studentId}/pdf` ? '...' : 'Result'}
@@ -472,7 +472,7 @@ export default function ExamResults() {
                                 title={row.certificateEligible
                                   ? 'Download this student certificate'
                                   : row.certificateSkipReason || 'Not eligible'}
-                                className="text-xs text-amber-300 hover:text-amber-200 disabled:opacity-30 flex items-center gap-1"
+                                className="text-xs text-amber-700 hover:text-amber-800 disabled:opacity-30 flex items-center gap-1"
                               >
                                 <Award size={13} />
                                 {downloading === `cert-${row.studentId}` ? '...' : 'Certificate'}
@@ -488,23 +488,23 @@ export default function ExamResults() {
             </div>
 
             <div className="card">
-              <h2 className="font-semibold text-white flex items-center gap-2 mb-1">
-                <History size={16} className="text-indigo-400" /> Examination activity
+              <h2 className="font-semibold text-slate-900 flex items-center gap-2 mb-1">
+                <History size={16} className="text-brand-700" /> Examination activity
               </h2>
-              <p className="text-white/30 text-xs mb-4">
+              <p className="text-slate-500 text-xs mb-4">
                 Lifecycle events for this examination. The audit log is append-only and never records secrets.
               </p>
 
               {events.length === 0 ? (
-                <p className="text-white/30 text-sm py-6 text-center">No lifecycle events recorded yet.</p>
+                <p className="text-slate-500 text-sm py-6 text-center">No lifecycle events recorded yet.</p>
               ) : (
-                <div className="max-h-80 overflow-y-auto divide-y divide-white/5">
+                <div className="max-h-80 overflow-y-auto divide-y divide-slate-200">
                   {events.map((event) => (
                     <div key={event.id} className="py-2 flex items-start gap-3 text-xs">
-                      <span className="text-white/30 w-36 shrink-0">{event.createdAt}</span>
-                      <span className="text-indigo-300 font-mono w-52 shrink-0">{event.eventType}</span>
-                      <span className="text-white/40 w-20 shrink-0">{event.actorRole ?? 'system'}</span>
-                      <span className="text-white/30 truncate flex-1">
+                      <span className="text-slate-500 w-36 shrink-0">{event.createdAt}</span>
+                      <span className="text-brand-700 font-mono w-52 shrink-0">{event.eventType}</span>
+                      <span className="text-slate-600 w-20 shrink-0">{event.actorRole ?? 'system'}</span>
+                      <span className="text-slate-500 truncate flex-1">
                         {Object.entries(event.metadata || {})
                           .filter(([key]) => key !== 'examId')
                           .map(([key, value]) => `${key}=${String(value)}`)

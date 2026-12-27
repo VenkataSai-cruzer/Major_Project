@@ -53,9 +53,9 @@ interface ImportResult {
 }
 
 const STATUS_STYLES: Record<CandidateStatus, string> = {
-  active: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  pending: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-  rejected: 'bg-red-500/15 text-red-400 border-red-500/30',
+  active: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30',
+  pending: 'bg-amber-500/15 text-amber-700 border-amber-500/30',
+  rejected: 'bg-red-500/15 text-red-700 border-red-500/30',
   suspended: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
 };
 
@@ -219,15 +219,15 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-navy-950 flex flex-col">
-      <header className="border-b border-navy-800/50 px-6 py-4 flex items-center justify-between">
+    <div className="min-h-dvh bg-slate-100 flex flex-col">
+      <header className="app-header px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <ShieldCheck className="w-7 h-7 text-indigo-400" />
-          <h1 className="text-xl font-bold text-white">Proctify</h1>
-          <span className="text-white/30 text-sm">/ Administrator</span>
+          <ShieldCheck className="w-7 h-7 text-brand-700" />
+          <h1 className="text-xl font-bold text-slate-900">SecureAssess</h1>
+          <span className="text-slate-500 text-sm">/ Administrator</span>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-white/40 text-sm hidden md:block">{user?.name}</span>
+          <span className="text-slate-600 text-sm hidden md:block">{user?.name}</span>
           <button
             onClick={() => navigate('/admin/infrastructure/overview')}
             className="btn-secondary flex items-center gap-2 text-sm py-2"
@@ -253,29 +253,29 @@ export default function AdminDashboard() {
         {/* Stats */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { label: 'Accounts', value: stats.total, icon: Users, color: 'text-indigo-400' },
-            { label: 'Pending approval', value: stats.pending, icon: Clock, color: 'text-amber-400' },
-            { label: 'Active', value: stats.active, icon: UserCheck, color: 'text-emerald-400' },
-            { label: 'Suspended / rejected', value: stats.blocked, icon: UserX, color: 'text-red-400' },
+            { label: 'Accounts', value: stats.total, icon: Users, color: 'text-brand-700' },
+            { label: 'Pending approval', value: stats.pending, icon: Clock, color: 'text-amber-700' },
+            { label: 'Active', value: stats.active, icon: UserCheck, color: 'text-emerald-700' },
+            { label: 'Suspended / rejected', value: stats.blocked, icon: UserX, color: 'text-red-700' },
           ].map((stat) => (
             <div key={stat.label} className="card flex items-center gap-4">
-              <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-lg bg-slate-50 flex items-center justify-center">
                 <stat.icon className={`w-5 h-5 ${stat.color}`} />
               </div>
               <div>
-                <p className="text-white/50 text-xs">{stat.label}</p>
-                <p className="text-2xl font-bold text-white">{stat.value}</p>
+                <p className="text-slate-600 text-xs">{stat.label}</p>
+                <p className="text-2xl font-bold text-slate-900">{stat.value}</p>
               </div>
             </div>
           ))}
         </div>
 
         {/* Tabs */}
-        <div className="flex items-center gap-2 border-b border-white/10">
+        <div className="flex items-center gap-2 border-b border-slate-200">
           <button
             onClick={() => setTab('candidates')}
             className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              tab === 'candidates' ? 'border-indigo-500 text-white' : 'border-transparent text-white/40 hover:text-white/70'
+              tab === 'candidates' ? 'border-indigo-500 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-700'
             }`}
           >
             Candidates
@@ -283,7 +283,7 @@ export default function AdminDashboard() {
           <button
             onClick={() => setTab('registry')}
             className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 transition-colors ${
-              tab === 'registry' ? 'border-indigo-500 text-white' : 'border-transparent text-white/40 hover:text-white/70'
+              tab === 'registry' ? 'border-indigo-500 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-700'
             }`}
           >
             <Users size={14} /> Student Registry
@@ -291,7 +291,7 @@ export default function AdminDashboard() {
           <button
             onClick={() => setTab('backup')}
             className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 transition-colors ${
-              tab === 'backup' ? 'border-indigo-500 text-white' : 'border-transparent text-white/40 hover:text-white/70'
+              tab === 'backup' ? 'border-indigo-500 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-700'
             }`}
           >
             Backup &amp; Recovery
@@ -299,7 +299,7 @@ export default function AdminDashboard() {
           <button
             onClick={() => setTab('certificates')}
             className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 transition-colors ${
-              tab === 'certificates' ? 'border-indigo-500 text-white' : 'border-transparent text-white/40 hover:text-white/70'
+              tab === 'certificates' ? 'border-indigo-500 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-700'
             }`}
           >
             Certificate Settings
@@ -307,7 +307,7 @@ export default function AdminDashboard() {
           <button
             onClick={() => setTab('audit')}
             className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 transition-colors ${
-              tab === 'audit' ? 'border-indigo-500 text-white' : 'border-transparent text-white/40 hover:text-white/70'
+              tab === 'audit' ? 'border-indigo-500 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-700'
             }`}
           >
             <History size={14} /> Audit Log
@@ -326,7 +326,7 @@ export default function AdminDashboard() {
             <div className="card">
               <div className="flex flex-col lg:flex-row gap-3">
                 <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
@@ -358,9 +358,9 @@ export default function AdminDashboard() {
 
             {/* Candidates table */}
             <div className="card p-0 overflow-hidden">
-              <div className="overflow-x-auto">
+              <div className="table-wrap">
                 <table className="w-full text-sm">
-                  <thead className="bg-white/5 text-white/40 text-xs uppercase tracking-wider">
+                  <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
                     <tr>
                       <th className="text-left px-4 py-3">Candidate</th>
                       <th className="text-left px-4 py-3">Role</th>
@@ -373,37 +373,37 @@ export default function AdminDashboard() {
                   <tbody>
                     {loading ? (
                       <tr>
-                        <td colSpan={6} className="px-4 py-12 text-center text-white/30">
+                        <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
                           Loading candidates...
                         </td>
                       </tr>
                     ) : candidates.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-4 py-12 text-center text-white/30">
+                        <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
                           No accounts match these filters.
                         </td>
                       </tr>
                     ) : (
                       candidates.map((candidate) => (
-                        <tr key={candidate.id} className="border-t border-white/5 hover:bg-white/5">
+                        <tr key={candidate.id} className="border-t border-slate-200 hover:bg-slate-50">
                           <td className="px-4 py-3">
-                            <p className="text-white font-medium">{candidate.name}</p>
-                            <p className="text-white/40 text-xs">
+                            <p className="text-slate-900 font-medium">{candidate.name}</p>
+                            <p className="text-slate-600 text-xs">
                               {candidate.rollNo}
                               {candidate.email ? ` · ${candidate.email}` : ''}
                               {candidate.department ? ` · ${candidate.department}` : ''}
                             </p>
                           </td>
-                          <td className="px-4 py-3 text-white/60">{roleLabel(candidate.role)}</td>
+                          <td className="px-4 py-3 text-slate-700">{roleLabel(candidate.role)}</td>
                           <td className="px-4 py-3">
                             <span className={`inline-flex items-center px-2 py-0.5 rounded-full border text-xs capitalize ${STATUS_STYLES[candidate.status]}`}>
                               {candidate.status}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-white/50 text-xs">
+                          <td className="px-4 py-3 text-slate-600 text-xs">
                             {candidate.activated ? 'Password set' : 'Invite pending'}
                           </td>
-                          <td className="px-4 py-3 text-white/40 text-xs">
+                          <td className="px-4 py-3 text-slate-600 text-xs">
                             {candidate.lastLoginAt || '—'}
                           </td>
                           <td className="px-4 py-3">
@@ -475,13 +475,13 @@ export default function AdminDashboard() {
             {/* CSV import */}
             <form onSubmit={handleImport} className="card">
               <div className="flex items-center gap-2 mb-3">
-                <FileSpreadsheet size={16} className="text-indigo-400" />
-                <h2 className="font-semibold text-white">Import Candidates (CSV)</h2>
+                <FileSpreadsheet size={16} className="text-brand-700" />
+                <h2 className="font-semibold text-slate-900">Import Candidates (CSV)</h2>
               </div>
-              <p className="text-white/40 text-xs mb-4">
-                Required columns: <span className="font-mono text-white/60">name, rollNo</span>. Optional:{' '}
-                <span className="font-mono text-white/60">email, department, systemNo</span>. Imported accounts are
-                created as <span className="text-amber-400">pending students</span> with one-time activation links.
+              <p className="text-slate-600 text-xs mb-4">
+                Required columns: <span className="font-mono text-slate-700">name, rollNo</span>. Optional:{' '}
+                <span className="font-mono text-slate-700">email, department, systemNo</span>. Imported accounts are
+                created as <span className="text-amber-700">pending students</span> with one-time activation links.
                 Passwords are never read from the file.
               </p>
               <div className="flex flex-col sm:flex-row gap-3">
@@ -489,7 +489,7 @@ export default function AdminDashboard() {
                   ref={fileRef}
                   type="file"
                   accept=".csv,text/csv"
-                  className="input flex-1 file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:bg-indigo-600/30 file:text-indigo-200 file:text-sm"
+                  className="input flex-1 file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:bg-brand-600/30 file:text-brand-700 file:text-sm"
                 />
                 <button type="submit" className="btn-primary flex items-center justify-center gap-2" disabled={importing}>
                   <Upload size={15} /> {importing ? 'Importing...' : 'Import CSV'}
@@ -498,19 +498,19 @@ export default function AdminDashboard() {
 
               {importResult && (
                 <div className="mt-4 space-y-3">
-                  <div className="flex flex-wrap gap-4 text-sm bg-white/5 rounded-lg p-3">
-                    <span className="text-white/60">Rows: {importResult.summary.totalRows}</span>
-                    <span className="text-emerald-400">Created: {importResult.summary.created}</span>
-                    <span className="text-red-400">Rejected: {importResult.summary.rejected}</span>
+                  <div className="flex flex-wrap gap-4 text-sm bg-slate-50 rounded-lg p-3">
+                    <span className="text-slate-700">Rows: {importResult.summary.totalRows}</span>
+                    <span className="text-emerald-700">Created: {importResult.summary.created}</span>
+                    <span className="text-red-700">Rejected: {importResult.summary.rejected}</span>
                   </div>
 
                   {importResult.rejected.length > 0 && (
                     <div className="max-h-48 overflow-y-auto text-xs">
                       {importResult.rejected.map((row, index) => (
-                        <div key={`${row.row}-${index}`} className="flex gap-3 py-1 border-b border-white/5 last:border-0">
-                          <span className="text-white/30 w-16">Row {row.row}</span>
-                          <span className="text-white/50 w-24">{row.rollNo || '—'}</span>
-                          <span className="text-red-400">{row.reason}</span>
+                        <div key={`${row.row}-${index}`} className="flex gap-3 py-1 border-b border-slate-200 last:border-0">
+                          <span className="text-slate-500 w-16">Row {row.row}</span>
+                          <span className="text-slate-600 w-24">{row.rollNo || '—'}</span>
+                          <span className="text-red-700">{row.reason}</span>
                         </div>
                       ))}
                     </div>
@@ -518,15 +518,15 @@ export default function AdminDashboard() {
 
                   {importResult.activationLinks.length > 0 && (
                     <div>
-                      <p className="text-white/50 text-xs mb-2">Activation links (shown once):</p>
+                      <p className="text-slate-600 text-xs mb-2">Activation links (shown once):</p>
                       <div className="max-h-48 overflow-y-auto space-y-2">
                         {importResult.activationLinks.map((entry) => {
                           const url = `${window.location.origin}/account/activate?token=${encodeURIComponent(entry.activationToken)}`;
                           return (
-                            <div key={entry.rollNo} className="flex items-center gap-3 text-xs bg-white/5 rounded-lg p-2">
-                              <span className="text-white/60 w-28 shrink-0">{entry.rollNo}</span>
-                              <span className="text-white/30 truncate flex-1 font-mono">{url}</span>
-                              <button type="button" onClick={() => copyToken(url)} className="text-indigo-400 hover:text-indigo-300 shrink-0">
+                            <div key={entry.rollNo} className="flex items-center gap-3 text-xs bg-slate-50 rounded-lg p-2">
+                              <span className="text-slate-700 w-28 shrink-0">{entry.rollNo}</span>
+                              <span className="text-slate-500 truncate flex-1 font-mono">{url}</span>
+                              <button type="button" onClick={() => copyToken(url)} className="text-brand-700 hover:text-brand-700 shrink-0">
                                 Copy
                               </button>
                             </div>
@@ -543,29 +543,29 @@ export default function AdminDashboard() {
           <div className="card">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
-                <History size={16} className="text-indigo-400" />
-                <h2 className="font-semibold text-white">Identity & Access Audit Log</h2>
+                <History size={16} className="text-brand-700" />
+                <h2 className="font-semibold text-slate-900">Identity & Access Audit Log</h2>
               </div>
               <button onClick={loadAudit} className="btn-secondary text-sm py-1.5 flex items-center gap-2">
                 <RefreshCw size={13} /> Refresh
               </button>
             </div>
-            <p className="text-white/30 text-xs mb-4">
+            <p className="text-slate-500 text-xs mb-4">
               Append-only at the application level. Passwords, tokens and secrets are never recorded.
             </p>
 
             {auditLoading ? (
-              <p className="text-white/30 text-sm py-8 text-center">Loading audit entries...</p>
+              <p className="text-slate-500 text-sm py-8 text-center">Loading audit entries...</p>
             ) : auditLogs.length === 0 ? (
-              <p className="text-white/30 text-sm py-8 text-center">No audit entries yet.</p>
+              <p className="text-slate-500 text-sm py-8 text-center">No audit entries yet.</p>
             ) : (
-              <div className="max-h-[600px] overflow-y-auto divide-y divide-white/5">
+              <div className="max-h-[600px] overflow-y-auto divide-y divide-slate-200">
                 {auditLogs.map((log) => (
                   <div key={log.id} className="py-2.5 flex items-start gap-3 text-xs">
-                    <span className="text-white/30 w-36 shrink-0">{log.createdAt}</span>
-                    <span className="text-indigo-300 font-mono w-56 shrink-0">{log.eventType}</span>
-                    <span className="text-white/40 w-24 shrink-0">{log.actorRole || 'system'}</span>
-                    <span className="text-white/30 truncate flex-1">
+                    <span className="text-slate-500 w-36 shrink-0">{log.createdAt}</span>
+                    <span className="text-brand-700 font-mono w-56 shrink-0">{log.eventType}</span>
+                    <span className="text-slate-600 w-24 shrink-0">{log.actorRole || 'system'}</span>
+                    <span className="text-slate-500 truncate flex-1">
                       {Object.entries(log.metadata || {})
                         .map(([key, value]) => `${key}=${String(value)}`)
                         .join(' · ') || '—'}
@@ -599,8 +599,8 @@ export default function AdminDashboard() {
 
         {tokenDialog && (
           <Modal key="token-dialog" onClose={() => setTokenDialog(null)} title={tokenDialog.title}>
-            <p className="text-white/50 text-sm mb-3">{tokenDialog.note}</p>
-            <div className="bg-black/30 border border-white/10 rounded-lg p-3 text-xs font-mono text-indigo-200 break-all">
+            <p className="text-slate-600 text-sm mb-3">{tokenDialog.note}</p>
+            <div className="bg-black/30 border border-slate-200 rounded-lg p-3 text-xs font-mono text-brand-700 break-all">
               {tokenDialog.url}
             </div>
             <div className="flex gap-3 mt-4">
@@ -632,11 +632,11 @@ function ActionButton({
   disabled?: boolean;
 }) {
   const tones: Record<string, string> = {
-    emerald: 'text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10',
-    red: 'text-red-400 border-red-500/30 hover:bg-red-500/10',
+    emerald: 'text-emerald-700 border-emerald-500/30 hover:bg-emerald-500/10',
+    red: 'text-red-700 border-red-500/30 hover:bg-red-500/10',
     orange: 'text-orange-400 border-orange-500/30 hover:bg-orange-500/10',
-    indigo: 'text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/10',
-    slate: 'text-white/50 border-white/10 hover:bg-white/5',
+    indigo: 'text-brand-700 border-brand-500/30 hover:bg-brand-500/10',
+    slate: 'text-slate-600 border-slate-200 hover:bg-slate-50',
   };
 
   return (
@@ -658,7 +658,7 @@ function Modal({ title, children, onClose }: { title: string; children: React.Re
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+      className="modal-overlay"
       onClick={onClose}
     >
       <motion.div
@@ -669,8 +669,8 @@ function Modal({ title, children, onClose }: { title: string; children: React.Re
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 className="font-bold text-white">{title}</h3>
-          <button onClick={onClose} className="text-white/40 hover:text-white">
+          <h3 className="font-bold text-slate-900">{title}</h3>
+          <button onClick={onClose} className="text-slate-600 hover:text-slate-900">
             <X size={18} />
           </button>
         </div>
@@ -733,44 +733,44 @@ function CreateAccountModal({
     <Modal title="Create Account" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-3">
         <div>
-          <label className="block text-xs text-white/50 mb-1.5">Role</label>
+          <label className="block text-xs text-slate-600 mb-1.5">Role</label>
           <select className="input" value={form.role} onChange={update('role')}>
             <option value="student">Student</option>
             <option value="teacher">Teacher / Proctor</option>
           </select>
-          <p className="text-white/30 text-xs mt-1">Administrator accounts can only be created with the bootstrap CLI.</p>
+          <p className="text-slate-500 text-xs mt-1">Administrator accounts can only be created with the bootstrap CLI.</p>
         </div>
 
         <div>
-          <label className="block text-xs text-white/50 mb-1.5">Full name *</label>
+          <label className="block text-xs text-slate-600 mb-1.5">Full name *</label>
           <input className="input" value={form.name} onChange={update('name')} required />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs text-white/50 mb-1.5">Roll No / Staff ID *</label>
+            <label className="block text-xs text-slate-600 mb-1.5">Roll No / Staff ID *</label>
             <input className="input uppercase" value={form.rollNo} onChange={update('rollNo')} required />
           </div>
           <div>
-            <label className="block text-xs text-white/50 mb-1.5">System No</label>
+            <label className="block text-xs text-slate-600 mb-1.5">System No</label>
             <input type="number" min={1} className="input" value={form.systemNo} onChange={update('systemNo')} />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs text-white/50 mb-1.5">Email</label>
+          <label className="block text-xs text-slate-600 mb-1.5">Email</label>
           <input type="email" className="input" value={form.email} onChange={update('email')} />
         </div>
 
         <div>
-          <label className="block text-xs text-white/50 mb-1.5">Department</label>
+          <label className="block text-xs text-slate-600 mb-1.5">Department</label>
           <input className="input" value={form.department} onChange={update('department')} />
         </div>
 
         <div>
-          <label className="block text-xs text-white/50 mb-1.5">Initial password (optional)</label>
+          <label className="block text-xs text-slate-600 mb-1.5">Initial password (optional)</label>
           <input type="password" className="input" value={form.password} onChange={update('password')} autoComplete="new-password" />
-          <p className="text-white/30 text-xs mt-1">
+          <p className="text-slate-500 text-xs mt-1">
             Leave blank to generate a one-time activation link instead. Passwords must be at least 10 characters.
           </p>
         </div>

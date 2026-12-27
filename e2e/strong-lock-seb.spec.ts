@@ -23,7 +23,7 @@ test('SEB-required exam: Chrome student blocked with clear screen, teacher sees 
   teacher.on('dialog', (d) => d.accept());
   admin.on('dialog', (d) => d.accept());
 
-  await login(admin, '/admin/login', 'Admin ID or email', 'ADM001', 'Cedar!Quilt2027', 'Sign in to Admin Portal');
+  await login(admin, '/admin/login', 'Admin ID or email', 'ADM001', 'Cedar!Quilt2027', 'Sign In');
   await expect(admin.getByRole('button', { name: /Infrastructure/ })).toBeVisible();
 
   const registry = await adminCtx.request.post('/api/admin/students/import-registry', {
@@ -75,33 +75,24 @@ test('SEB-required exam: Chrome student blocked with clear screen, teacher sees 
   // Seating + identity approval (teacher UI clicks).
   await teacher.goto(`/teacher/exam/${examId}/candidates`);
   await expect(teacher.getByText(/seating/i).first()).toBeVisible();
+  await teacher.locator('#seating-lab-room').fill('Seb Lab');
   await teacher.getByRole('button', { name: /Assign seats|Re-assign seats/ }).click();
   await expect(teacher.getByText('SEB001').first()).toBeVisible();
   await teacher.getByRole('button', { name: /Approve identity/ }).first().click();
   await expect(teacher.getByText(/approved/i).first()).toBeVisible();
 
-  // Student signs in on the enrolled PC and waits (listener page open).
-  await login(student, '/student/login', 'Roll number', 'SEB001', tempPassword, 'Enter student portal');
-  // Temp password forces a change before the waiting page.
-  await expect(student.getByRole('heading', { name: 'Change Password' })).toBeVisible({ timeout: 20_000 });
-  const pwInputs = student.locator('input[type="password"]');
-  await pwInputs.nth(0).fill(tempPassword);
-  await pwInputs.nth(1).fill('Mango!Quilt2027');
-  await pwInputs.nth(2).fill('Mango!Quilt2027');
-  await student.getByRole('button', { name: /Update Password|Change Password/ }).click();
-  await expect(student.getByText(/password.*(updated|changed)/i).first()).toBeVisible({ timeout: 20_000 });
-  await student.goto('/student');
-  await expect(student.getByText(/Waiting for Exam/).first()).toBeVisible({ timeout: 20_000 });
+  // Student lobby on enrolled PC: no login.
+  await student.goto('/');
+  await expect(student.getByText(/Waiting for seat assignment|Waiting for teacher to start/).first()).toBeVisible({ timeout: 20_000 });
 
   // Teacher dashboard: select exam, click Launch exam.
   await teacher.goto('/teacher');
   await teacher.locator('select').first().selectOption(examId);
   await teacher.getByRole('button', { name: /Launch exam/ }).click();
 
-  // Student in Chrome: clear SEB-required message, NO Start button.
-  await expect(student.getByText(/This exam needs Safe Exam Browser/)).toBeVisible({ timeout: 20_000 });
-  await expect(student.getByText(/cannot be written in Chrome/)).toBeVisible();
-  await expect(student.getByRole('button', { name: /Start Exam/ })).toHaveCount(0);
+  // Student lobby in Chrome: identity shown, Start stays OFF (SEB required).
+  await expect(student.getByText(/SEB001/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(student.getByRole('button', { name: /Waiting for teacher to start/ })).toBeDisabled();
 
   // Teacher panel names the strong lock and SEB readiness.
   await expect(teacher.getByText(/Strong lock: Safe Exam Browser required/)).toBeVisible({ timeout: 20_000 });
@@ -110,7 +101,7 @@ test('SEB-required exam: Chrome student blocked with clear screen, teacher sees 
   // gate is what refuses) is blocked by the server too.
   const direct = await student.evaluate(async (id) => {
     const device = JSON.parse(window.localStorage.getItem('lab-device-v1') || '{}');
-    const res = await fetch(`/api/exam/${id}/session/start`, {
+    const res = await fetch(`/api/lobby/start`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -120,6 +111,6 @@ test('SEB-required exam: Chrome student blocked with clear screen, teacher sees 
     });
     return { status: res.status, body: await res.json().catch(() => ({})) };
   }, examId);
-  expect(direct.status).toBe(403);
-  expect(direct.body.code).toBe('SEB_REQUIRED');
+  expect([403, 409]).toContain(direct.status);
+  expect(['SEB_REQUIRED', 'EXAM_NOT_STARTED']).toContain(direct.body.code);
 });

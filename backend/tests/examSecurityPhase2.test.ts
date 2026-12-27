@@ -484,10 +484,10 @@ describe('Phase 2.11 — waiting room does not start timer before teacher Start'
   });
 });
 
-describe('Phase 2.12a — mustChangePassword enforced', () => {
+describe('Phase 2.12a — mustChangePassword enforced for staff (students are passwordless lobby)', () => {
   it('temp-password account can only view self, change password, or log out', async () => {
     const { examId } = await fixture();
-    const temp = await seedUser();
+    const temp = await seedUser({ role: 'teacher' });
     db.prepare('UPDATE users SET mustChangePassword = 1 WHERE id = ?').run(temp.id);
     const login = await loginAgent(app, temp.rollNo, temp.password);
     assert.equal(login.res.status, 200);

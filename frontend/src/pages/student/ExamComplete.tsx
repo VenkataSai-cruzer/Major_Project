@@ -175,12 +175,12 @@ export default function ExamComplete() {
               <div className="bg-slate-50 rounded-xl p-4 text-center">
                 <p className="text-4xl font-bold text-brand-700">{session.score}</p>
                 <p className="text-slate-500 text-xs mt-1">Total Score</p>
-                <p className="text-slate-400 text-xs">of {maxPossible} possible</p>
+                <p className="text-slate-500 text-xs">of {maxPossible} possible</p>
               </div>
               <div className="bg-slate-50 rounded-xl p-4 text-center">
                 <p className="text-4xl font-bold text-brand-700">{accuracy}%</p>
                 <p className="text-slate-500 text-xs mt-1">Accuracy</p>
-                <p className="text-slate-400 text-xs">{correctQ}/{totalQ} correct</p>
+                <p className="text-slate-500 text-xs">{correctQ}/{totalQ} correct</p>
               </div>
             </div>
           ) : (
@@ -199,7 +199,7 @@ export default function ExamComplete() {
               <p className="text-slate-500 text-xs mt-2">Level Reached</p>
             </div>
             <div className="bg-slate-50 rounded-xl p-3 text-center">
-              <p className={`text-xl font-bold ${session.violationCount === 0 ? 'text-green-700' : session.violationCount <= 2 ? 'text-amber-400' : 'text-red-600'}`}>
+              <p className={`text-xl font-bold ${session.violationCount === 0 ? 'text-green-700' : session.violationCount <= 2 ? 'text-amber-700' : 'text-red-600'}`}>
                 {session.violationCount}
               </p>
               <p className="text-slate-500 text-xs mt-1">Violations</p>
@@ -240,7 +240,7 @@ export default function ExamComplete() {
             <div className="flex items-center gap-3">
               <AlertTriangle className="text-red-600 flex-shrink-0" size={20} />
               <div>
-                <p className="font-semibold text-red-300">Certificate Not Issued</p>
+                <p className="font-semibold text-red-700">Certificate Not Issued</p>
                 <p className="text-slate-500 text-xs">Violation threshold exceeded. Your exam is under review.</p>
               </div>
             </div>

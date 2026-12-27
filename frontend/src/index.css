@@ -11,35 +11,37 @@
 
   html {
     @apply antialiased;
-    color-scheme: dark;
+    color-scheme: light;
     scroll-behavior: smooth;
+    scrollbar-gutter: stable;
+    overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
     text-rendering: optimizeLegibility;
   }
 
   body {
-    @apply bg-navy-950 text-slate-100 font-sans;
-    min-height: 100vh;
+    @apply bg-slate-100 text-slate-900 font-sans;
+    min-height: 100dvh;
+    overflow-x: clip;
+    overscroll-behavior-y: none;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'ss01';
   }
 
-  /* One fixed light-source for the whole product, so every page shares the
-     same depth instead of each screen inventing its own glow. */
+  /* Light institutional theme: white surfaces, navy chrome, one blue accent.
+     College examination software, not a marketing page. */
   body::before {
     content: '';
     position: fixed;
-    inset: 0;
-    z-index: -1;
+    inset: 0 0 auto 0;
+    height: 3px;
+    z-index: 60;
     pointer-events: none;
-    background:
-      radial-gradient(58rem 38rem at 12% -12%, rgba(99, 102, 241, 0.16), transparent 62%),
-      radial-gradient(44rem 32rem at 102% -4%, rgba(168, 85, 247, 0.12), transparent 58%),
-      radial-gradient(52rem 40rem at 50% 118%, rgba(56, 189, 248, 0.07), transparent 62%);
+    background: #2f4b9f;
   }
 
   ::selection {
-    background: rgba(99, 102, 241, 0.35);
-    color: #fff;
+    background: rgba(30, 64, 175, 0.18);
+    color: #0f172a;
   }
 
   h1,
@@ -55,7 +57,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid rgba(129, 140, 248, 0.75);
+    outline: 2px solid rgba(37, 99, 235, 0.65);
     outline-offset: 2px;
     border-radius: 0.5rem;
   }
@@ -77,111 +79,90 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(15, 23, 42, 0.22);
     border: 3px solid transparent;
     background-clip: content-box;
     border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.22);
+    background: rgba(15, 23, 42, 0.35);
     background-clip: content-box;
   }
 }
 
-/* Native <select> popups follow the dark theme instead of rendering white. */
-select.input {
-  color-scheme: dark;
-}
-
-select.input option {
-  background-color: #11162b;
-  color: #ffffff;
-}
-
-select.input option:hover,
-select.input option:checked,
-select.input option:focus {
-  background-color: #1b2242;
-  color: #ffffff;
-}
+select.input { color-scheme: light; }
+select.input option { background-color: #ffffff; color: #0f172a; }
 
 @layer components {
   /* ── Surfaces ─────────────────────────────────────────────────────────── */
   .glass {
-    @apply border border-white/10 bg-white/5 backdrop-blur-md;
+    @apply border border-slate-200 bg-white;
   }
 
   .glass-dark {
-    @apply border border-white/[0.08] bg-navy-900/70 backdrop-blur-xl;
+    @apply border border-slate-200 bg-white;
   }
 
   .card {
-    @apply relative rounded-2xl border border-white/[0.08] bg-white/[0.035] p-6 shadow-card backdrop-blur-sm;
+    @apply relative rounded-lg border border-slate-200 bg-white p-6 shadow-sm;
   }
 
   .card-interactive {
-    @apply transition-all duration-300 ease-smooth hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-white/[0.055] hover:shadow-card-hover;
+    @apply transition-colors duration-150 hover:border-slate-300 hover:bg-slate-50;
   }
 
   .panel-header {
-    @apply flex items-start justify-between gap-4 border-b border-white/[0.07] pb-4 mb-4;
+    @apply flex items-start justify-between gap-4 border-b border-slate-200 pb-4 mb-4;
   }
 
   /* ── Buttons ──────────────────────────────────────────────────────────── */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white
-           bg-gradient-to-b from-indigo-500 to-indigo-600
-           shadow-[inset_0_1px_0_0_rgba(255,255,255,0.16),0_10px_24px_-14px_rgba(79,70,229,0.9)]
-           transition-all duration-200 ease-smooth
-           hover:from-indigo-400 hover:to-indigo-500 hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2),0_14px_30px_-14px_rgba(99,102,241,0.95)]
-           active:translate-y-px active:scale-[0.99]
-           focus-visible:ring-2 focus-visible:ring-indigo-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-navy-950
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-5 py-2.5 text-sm font-semibold text-white
+           bg-brand-700 transition-colors duration-150
+           hover:bg-brand-800 active:translate-y-px
+           focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2
            disabled:pointer-events-none disabled:opacity-45;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-white/[0.14] bg-white/[0.06] px-5 py-3
-           text-sm font-medium text-white transition-all duration-200 ease-smooth
-           hover:border-white/25 hover:bg-white/[0.1] active:translate-y-px active:scale-[0.99]
-           focus-visible:ring-2 focus-visible:ring-white/25 focus-visible:ring-offset-2 focus-visible:ring-offset-navy-950
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-5 py-2.5
+           text-sm font-medium text-slate-800 transition-colors duration-150
+           hover:bg-slate-50 active:translate-y-px
+           focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2
            disabled:pointer-events-none disabled:opacity-45;
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-300
-           transition-colors duration-200 hover:bg-white/[0.07] hover:text-white
-           focus-visible:ring-2 focus-visible:ring-white/25;
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-slate-700
+           transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900
+           focus-visible:ring-2 focus-visible:ring-brand-500;
   }
 
   .btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-red-500 to-red-600 px-5 py-3
-           text-sm font-semibold text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14)]
-           transition-all duration-200 ease-smooth hover:from-red-400 hover:to-red-500
-           active:translate-y-px active:scale-[0.99]
-           focus-visible:ring-2 focus-visible:ring-red-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-navy-950
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-red-700 px-5 py-2.5
+           text-sm font-semibold text-white transition-colors duration-150 hover:bg-red-800
+           active:translate-y-px focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2
            disabled:pointer-events-none disabled:opacity-45;
   }
 
   /* ── Forms ────────────────────────────────────────────────────────────── */
   .input {
-    @apply w-full rounded-xl border border-white/[0.14] bg-white/[0.04] px-4 py-3 text-sm text-white
-           placeholder-white/35 transition-all duration-200 ease-smooth
-           hover:border-white/25
-           focus:border-indigo-400/70 focus:bg-white/[0.06] focus:outline-none focus:ring-4 focus:ring-indigo-500/15
-           disabled:cursor-not-allowed disabled:opacity-50;
+    @apply w-full rounded-md border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900
+           placeholder-slate-400 transition-colors duration-150 hover:border-slate-400
+           focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/25
+           disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60;
   }
 
   /* Light-surface form control for the student exam surfaces. */
   .input-light {
-    @apply w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900
-           placeholder-slate-400 transition-all duration-200 ease-smooth
-           hover:border-slate-400
-           focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-500/15
+    @apply w-full rounded-md border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900
+           placeholder-slate-400 transition-colors duration-150 hover:border-slate-400
+           focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/25
            disabled:cursor-not-allowed disabled:bg-slate-100;
   }
 
   .label {
-    @apply mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400;
+    @apply mb-1.5 block text-[13px] font-medium text-slate-700;
   }
 
   .hint {
@@ -190,18 +171,15 @@ select.input option:focus {
 
   /* ── Status ───────────────────────────────────────────────────────────── */
   .badge-easy {
-    @apply inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1
-           text-xs font-semibold uppercase tracking-wider text-emerald-300;
+    @apply inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800;
   }
 
   .badge-medium {
-    @apply inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-1
-           text-xs font-semibold uppercase tracking-wider text-amber-300;
+    @apply inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800;
   }
 
   .badge-hard {
-    @apply inline-flex items-center gap-1 rounded-full border border-red-500/30 bg-red-500/15 px-2.5 py-1
-           text-xs font-semibold uppercase tracking-wider text-red-300;
+    @apply inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-800;
   }
 
   .violation-card {
@@ -210,9 +188,9 @@ select.input option:focus {
 
   /* ── Examination surface (light academic theme) ──────────────────────────
      The student exam is deliberately light: soft cool canvas, white question
-     card, institutional blue chrome. Admin and staff consoles stay dark. */
+     card, institutional blue chrome. All consoles use the same light institutional theme. */
   .exam-shell {
-    @apply min-h-screen bg-canvas text-slate-900;
+    @apply min-h-dvh bg-slate-100 text-slate-900;
   }
 
   .exam-header {
@@ -221,22 +199,19 @@ select.input option:focus {
   }
 
   .exam-card {
-    @apply rounded-2xl border border-slate-200 bg-white;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 16px 40px -30px rgba(15, 23, 42, 0.4);
+    @apply rounded-lg border border-slate-200 bg-white shadow-sm;
   }
 
   .exam-btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-700 px-6 py-3.5 text-sm font-semibold
-           text-white transition-all duration-200 ease-smooth
-           hover:bg-brand-600 active:translate-y-px active:scale-[0.99]
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand-700 px-6 py-3 text-sm font-semibold
+           text-white transition-colors duration-150 hover:bg-brand-800 active:translate-y-px
            focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2
            disabled:pointer-events-none disabled:bg-slate-300 disabled:text-slate-500;
   }
 
   .exam-option {
-    @apply flex w-full items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-4 text-left
-           transition-all duration-200 ease-smooth
-           hover:border-brand-300 hover:bg-brand-50/60
+    @apply flex w-full items-center gap-4 rounded-lg border border-slate-300 bg-white px-4 py-4 text-left
+           transition-colors duration-150 hover:border-brand-400 hover:bg-brand-50
            focus-visible:ring-2 focus-visible:ring-brand-500/40;
   }
 
@@ -258,20 +233,67 @@ select.input option:focus {
   }
 
   .data-table thead th {
-    @apply border-b border-white/[0.08] px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-400;
+    @apply border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-600;
   }
 
   .data-table tbody tr {
-    @apply border-b border-white/[0.05] transition-colors duration-150 hover:bg-white/[0.04];
+    @apply border-b border-slate-100 transition-colors duration-150 hover:bg-slate-50;
   }
 
   .data-table tbody td {
-    @apply px-3 py-3 text-slate-200;
+    @apply px-3 py-3 text-slate-800;
+  }
+
+
+  /* Navy institutional top bar used by teacher/admin consoles. */
+  .app-header {
+    @apply bg-brand-900 text-white;
+  }
+  .app-header .text-slate-900 { color: #fff; }
+  .app-header .text-slate-700, .app-header .text-slate-600, .app-header .text-slate-500 { color: #bfdbfe; }
+
+  /* Route transition: fast, subtle, never blocks interaction. */
+  .page-enter {
+    animation: page-enter 180ms ease-out both;
+  }
+
+  @keyframes page-enter {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* Modal overlay that scrolls itself on short screens instead of cutting
+     the dialog off (lab PCs at 768px height, small windows). */
+  .modal-overlay {
+    @apply fixed inset-0 z-50 overflow-y-auto bg-black/60 p-4 backdrop-blur-sm;
+    display: grid;
+    place-items: center;
+  }
+
+  .modal-panel {
+    @apply w-full;
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Wide tables scroll inside their card; the page never scrolls sideways. */
+  .table-wrap {
+    @apply overflow-x-auto;
+    max-width: 100%;
+    overscroll-behavior-x: contain;
+  }
+
+  .table-wrap thead th {
+    position: sticky;
+    top: 0;
+    background: #f8fafc;
+    z-index: 1;
   }
 
   .skeleton {
-    @apply rounded-lg bg-white/[0.06];
-    background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+    @apply rounded-md bg-slate-200/70;
+    background-image: linear-gradient(90deg, transparent, rgba(255,255,255,0.7), transparent);
     background-size: 200% 100%;
     animation: shimmer 1.6s linear infinite;
   }
@@ -279,7 +301,7 @@ select.input option:focus {
 
 @layer utilities {
   .text-gradient {
-    @apply bg-gradient-to-r from-indigo-300 via-violet-300 to-fuchsia-300 bg-clip-text text-transparent;
+    @apply text-brand-700;
   }
 
   .no-select {
@@ -290,7 +312,7 @@ select.input option:focus {
   }
 
   .surface-divider {
-    @apply h-px w-full bg-gradient-to-r from-transparent via-white/10 to-transparent;
+    @apply h-px w-full bg-gradient-to-r from-transparent via-slate-200 to-transparent;
   }
 }
 

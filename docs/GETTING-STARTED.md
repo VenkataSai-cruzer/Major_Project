@@ -1,4 +1,4 @@
-# PROCTIFY — Getting Started, Deployment and Daily Use
+# SecureAssess — Getting Started, Deployment and Daily Use
 
 This is the practical guide: how to get the application onto a machine, how to run it in a college lab, what you must configure by hand, and who is allowed to do what.
 
@@ -36,8 +36,8 @@ Nothing else. No PostgreSQL, no Redis, no Docker, no cloud account.
 **Option A — from Git (if you keep it in a repository):**
 
 ```bash
-git clone <repository-url> PROCTIFY
-cd PROCTIFY
+git clone <repository-url> SecureAssess
+cd SecureAssess
 ```
 
 **Option B — without Git:** copy the project folder (USB drive is fine) to the machine that will host the exam. Exclude `node_modules` if it exists; it is rebuilt in the next step.

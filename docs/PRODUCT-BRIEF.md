@@ -1,4 +1,4 @@
-# PROCTIFY — Product Brief
+# SecureAssess — Product Brief
 
 **Scope of this document:** what was originally envisioned, what physically exists in the repository today, and where the two still differ. Written from the actual code (14 migrations, 59 backend modules, 34 frontend components/pages), not from the pitch.
 
@@ -22,7 +22,7 @@ That is the idea. Everything below is what it grew into once security, eligibili
 
 ## 2. What the product actually is now
 
-PROCTIFY is a **three-portal, server-authoritative examination platform** with a security plane, an infrastructure plane and an examination plane. It is no longer "a proctored quiz app with a nice dashboard"; it is closer to a small exam management system with an audit trail.
+SecureAssess is a **three-portal, server-authoritative examination platform** with a security plane, an infrastructure plane and an examination plane. It is no longer "a proctored quiz app with a nice dashboard"; it is closer to a small exam management system with an audit trail.
 
 ### 2.1 Identity and access control (built, tested)
 
@@ -163,9 +163,9 @@ Nothing in that list is a software guarantee. NPTEL's integrity comes from peopl
 
 ---
 
-## 6. NPTEL vs PROCTIFY — direct comparison
+## 6. NPTEL vs SecureAssess — direct comparison
 
-| Dimension | NPTEL | PROCTIFY (as built) |
+| Dimension | NPTEL | SecureAssess (as built) |
 |---|---|---|
 | Unit of deployment | National multi-city network, hundreds of centres | **One laboratory**, one server |
 | Who owns the machines | Partner centres / colleges (and the candidate's own laptop abroad) | The institution; devices enrolled with credentials and approved by an admin |
@@ -182,7 +182,7 @@ Nothing in that list is a software guarantee. NPTEL's integrity comes from peopl
 | Reporting | Central result processing and certificate verification | Attendance and violation CSVs, per-student score/accuracy/penalty |
 | Failure mode | A city cannot open; candidate is re-allotted | Server down = exam down; SQLite, single process |
 
-### 6.1 Where PROCTIFY is genuinely stronger
+### 6.1 Where SecureAssess is genuinely stronger
 
 - **Adaptive difficulty per candidate.** NPTEL cannot do this without breaking score comparability across centres.
 - **Live supervision.** A teacher sees violations as they happen, not in a post-hoc report.
@@ -193,24 +193,24 @@ Nothing in that list is a software guarantee. NPTEL's integrity comes from peopl
 
 ### 6.2 Where NPTEL is in a different league
 
-- **Logistics at scale.** Centre onboarding, city planning, seat allotment, hall tickets, shift scheduling, cross-country remote proctoring — PROCTIFY has no concept of a centre at all.
-- **Identity assurance.** A human checks a government photo ID against a face. PROCTIFY checks a password and an IP range.
+- **Logistics at scale.** Centre onboarding, city planning, seat allotment, hall tickets, shift scheduling, cross-country remote proctoring — SecureAssess has no concept of a centre at all.
+- **Identity assurance.** A human checks a government photo ID against a face. SecureAssess checks a password and an IP range.
 - **Paper control.** NPTEL's code-at-start release and encrypted just-in-time paper handling are a stronger secrecy model than an adaptive per-candidate stream (which is strong for a different reason).
-- **Operational redundancy.** Partner data centres, multiple shifts, thousands of machines. PROCTIFY is one SQLite file and one process.
+- **Operational redundancy.** Partner data centres, multiple shifts, thousands of machines. SecureAssess is one SQLite file and one process.
 - **Fairness and equating.** A common paper is comparable across 200 cities; an adaptive ladder with no item calibration is not comparable across even two labs.
-- **Proven volumes.** NPTEL reports hundreds of thousands of candidates per shift. PROCTIFY has never run a real cohort.
+- **Proven volumes.** NPTEL reports hundreds of thousands of candidates per shift. SecureAssess has never run a real cohort.
 
 ### 6.3 The blunt conclusion
 
-PROCTIFY is **not** a smaller NPTEL — it is a different product solving a different problem.
+SecureAssess is **not** a smaller NPTEL — it is a different product solving a different problem.
 
 NPTEL's problem is *"certify hundreds of thousands of strangers fairly, in a fixed window, at hundreds of physical locations, with humans doing the identity and integrity work."* Its architecture is a logistics and invigilation business with software attached.
 
-PROCTIFY's problem is *"run one supervised lab exam where the teacher can see the room in real time and every action is attributable after the fact."* Its architecture is defence-in-depth on a single trusted network.
+SecureAssess's problem is *"run one supervised lab exam where the teacher can see the room in real time and every action is attributable after the fact."* Its architecture is defence-in-depth on a single trusted network.
 
-So the comparison is honest in only one direction: **PROCTIFY cannot host an NPTEL-style multi-city exam today** (no centre model, no allotment, no hall-ticket/ID flow, no invigilator role, no remote proctoring, no measured scale). NPTEL, conversely, does not attempt adaptive per-candidate papers, live per-teacher feeds, device-credential binding or a publication gate for a single class.
+So the comparison is honest in only one direction: **SecureAssess cannot host an NPTEL-style multi-city exam today** (no centre model, no allotment, no hall-ticket/ID flow, no invigilator role, no remote proctoring, no measured scale). NPTEL, conversely, does not attempt adaptive per-candidate papers, live per-teacher feeds, device-credential binding or a publication gate for a single class.
 
-If the goal is a campus or lab-level proctored exam with real attribution, PROCTIFY is the more rigorous system per seat. If the goal is public certification across cities, NPTEL's model — or an exam partner like TCS iON — is the correct shape, and PROCTIFY would need a centre/allotment/invigilator layer plus load-proofed infrastructure before it could be considered.
+If the goal is a campus or lab-level proctored exam with real attribution, SecureAssess is the more rigorous system per seat. If the goal is public certification across cities, NPTEL's model — or an exam partner like TCS iON — is the correct shape, and SecureAssess would need a centre/allotment/invigilator layer plus load-proofed infrastructure before it could be considered.
 
 ---
 
@@ -222,7 +222,7 @@ In a college lab examination we *can* see the room. That removes most of NPTEL's
 
 ### 7.1 What maps, and what we simply do not need
 
-| NPTEL element | Why NPTEL needs it | PROCTIFY equivalent |
+| NPTEL element | Why NPTEL needs it | SecureAssess equivalent |
 |---|---|---|
 | City choice + NPTEL allotting city/date/session | Candidates are spread across India | **Not needed.** The lab and the timetable are already decided by the department. |
 | 200 candidates to open a city, ~10% deviation tolerance | Cost of renting and staffing a centre | **Not needed.** No minimum centre size; the exam runs on the college's own LAN. |
@@ -244,7 +244,7 @@ This is the part worth being blunt about. Control today is in four layers, and o
 3. **Browser controls (deterrent, not a lock).** Fullscreen request and exit detection, tab switch, window blur, copy/paste, PrintScreen, DevTools, multiple tabs → timestamped violations, attributed to the right session, streamed to the teacher and to projector mode, written to audit, and optionally counted by negative marking. These detect and record; they do not stop a determined student.
 4. **Human supervision.** Teacher dashboard, live violation feed, projector view, results and CSV export. CCTV and network equipment pages are **TCP reachability checks only** — they tell you whether a camera or switch answers, not what it sees, and nothing is remote-controlled from the dashboard.
 
-**What we cannot do to a lab PC:** lock Windows, block USB or a second browser, kill or inspect processes, prevent OS-level screenshots, install software, or remote-control the machine. All of that needs either OS imaging/Group Policy on the lab, or a real Lab Agent — which does not exist. So "control over the lab" is accurate if it means *control over who can open the paper and from where, plus visibility into what they do in the browser*. It is not accurate if it means *the college can manage the machines from PROCTIFY*.
+**What we cannot do to a lab PC:** lock Windows, block USB or a second browser, kill or inspect processes, prevent OS-level screenshots, install software, or remote-control the machine. All of that needs either OS imaging/Group Policy on the lab, or a real Lab Agent — which does not exist. So "control over the lab" is accurate if it means *control over who can open the paper and from where, plus visibility into what they do in the browser*. It is not accurate if it means *the college can manage the machines from SecureAssess*.
 
 ### 7.3 Running an actual lab examination — the operating recipe
 

@@ -67,7 +67,7 @@ export default function DeviceAccessError({ code, message, onRetry, retrying = f
           <RefreshCw size={16} className={retrying ? 'animate-spin' : ''} />
           {retrying ? 'Checking…' : 'Retry'}
         </button>
-        <p className="mt-3 text-[11px] text-slate-400">Code: {code}</p>
+        <p className="mt-3 text-[11px] text-slate-500">Code: {code}</p>
       </div>
     </div>
   );

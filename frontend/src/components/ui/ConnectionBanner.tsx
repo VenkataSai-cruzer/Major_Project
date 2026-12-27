@@ -53,15 +53,15 @@ export default function ConnectionBanner() {
       role="alert"
       className="fixed top-3 left-1/2 z-[60] -translate-x-1/2 pointer-events-none px-3 w-full max-w-xl"
     >
-      <div className="flex items-center justify-center gap-3 rounded-xl border border-red-500/40 bg-red-950/95 px-4 py-2.5 text-sm text-red-100 shadow-lg">
-        <WifiOff size={15} className="shrink-0 text-red-300" />
+      <div className="flex items-center justify-center gap-3 rounded-xl border border-red-500/40 bg-red-950/95 px-4 py-2.5 text-sm text-red-700 shadow-lg">
+        <WifiOff size={15} className="shrink-0 text-red-700" />
         <span>
           Connection lost. Trying to reconnect
           {everConnected.current ? ' — your saved answers are safe on the server.' : '…'}
         </span>
         <button
           onClick={() => getSocket().connect()}
-          className="pointer-events-auto shrink-0 rounded-lg bg-red-500/25 px-3 py-1 font-semibold text-white transition-colors hover:bg-red-500/40"
+          className="pointer-events-auto shrink-0 rounded-lg bg-red-500/25 px-3 py-1 font-semibold text-slate-900 transition-colors hover:bg-red-500/40"
         >
           Reconnect
         </button>

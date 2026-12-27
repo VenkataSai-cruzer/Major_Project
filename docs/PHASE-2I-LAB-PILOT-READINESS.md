@@ -56,7 +56,7 @@ Confirm each value explicitly; do not reuse a development default.
 - [ ] Time zone and clock synchronisation on server and student PCs (server
       timing is authoritative; client clocks are irrelevant to deadlines).
 
-## 3. Application configuration inside PROCTIFY
+## 3. Application configuration inside SecureAssess
 
 - [ ] Admin → Infrastructure: confirm the environment boundary shown matches
       the observed subnet exactly.

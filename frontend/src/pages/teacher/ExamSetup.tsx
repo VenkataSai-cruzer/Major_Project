@@ -172,21 +172,21 @@ export default function ExamSetup() {
 
   return (
     <div className="min-h-screen p-6">
-      <button onClick={() => navigate('/teacher')} className="flex items-center gap-2 text-white/50 hover:text-white mb-6 transition-colors">
+      <button onClick={() => navigate('/teacher')} className="flex items-center gap-2 text-slate-600 hover:text-slate-900 mb-6 transition-colors">
         <ArrowLeft size={16} /> Back to Dashboard
       </button>
 
       <div className="max-w-4xl mx-auto">
         {loadError && (
           <div role="alert" className="card mb-6 flex items-center justify-between gap-4 border-red-500/30 bg-red-500/5">
-            <p className="text-sm text-red-200">Could not load this examination: {loadError}</p>
+            <p className="text-sm text-red-700">Could not load this examination: {loadError}</p>
             <button onClick={load} className="btn-secondary shrink-0 text-sm py-2">Retry</button>
           </div>
         )}
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-2xl font-bold">{exam?.title || 'Loading...'}</h1>
-            <p className="text-white/40 mt-1">{questions.length} questions total</p>
+            <p className="text-slate-600 mt-1">{questions.length} questions total</p>
           </div>
           <div className="flex items-center gap-3">
             <button
@@ -208,15 +208,15 @@ export default function ExamSetup() {
         </div>
 
         <div className="card mb-8">
-          <h2 className="font-semibold text-white mb-1">Schedule and instructions</h2>
-          <p className="text-white/40 text-xs mb-4">
+          <h2 className="font-semibold text-slate-900 mb-1">Schedule and instructions</h2>
+          <p className="text-slate-600 text-xs mb-4">
             The server only accepts a start inside this window, and every session deadline is capped by the end time.
             Leave both empty to allow starting at any time and running for the full duration.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
             <div>
-              <label className="text-xs text-white/50 mb-1 block">Window opens</label>
+              <label className="text-xs text-slate-600 mb-1 block">Window opens</label>
               <input
                 type="datetime-local"
                 className="input"
@@ -225,7 +225,7 @@ export default function ExamSetup() {
               />
             </div>
             <div>
-              <label className="text-xs text-white/50 mb-1 block">Window closes</label>
+              <label className="text-xs text-slate-600 mb-1 block">Window closes</label>
               <input
                 type="datetime-local"
                 className="input"
@@ -235,7 +235,7 @@ export default function ExamSetup() {
             </div>
           </div>
 
-          <label className="text-xs text-white/50 mb-1 block">Examination instructions</label>
+          <label className="text-xs text-slate-600 mb-1 block">Examination instructions</label>
           <textarea
             className="input resize-none h-28"
             placeholder="Rules, permitted items and what students should do before starting"
@@ -244,7 +244,7 @@ export default function ExamSetup() {
           />
 
           <div className="mt-3 max-w-xs">
-            <label className="text-xs text-white/50 mb-1 block">Negative marking for wrong answers</label>
+            <label className="text-xs text-slate-600 mb-1 block">Negative marking for wrong answers</label>
             <select
               className="input"
               value={settings.negativeMarking}
@@ -256,12 +256,12 @@ export default function ExamSetup() {
               <option value="0.5">50% of the question's points</option>
               <option value="1">100% of the question's points</option>
             </select>
-            <p className="text-white/30 text-xs mt-1">
+            <p className="text-slate-500 text-xs mt-1">
               A wrong answer removes this fraction of that question's points. The session score never falls below zero.
             </p>
           </div>
 
-          <label className="mt-4 flex items-start gap-2 text-sm text-white/70">
+          <label className="mt-4 flex items-start gap-2 text-sm text-slate-700">
             <input
               type="checkbox"
               className="mt-1"
@@ -270,7 +270,7 @@ export default function ExamSetup() {
             />
             <span>
               Show correct answer after each question (practice mode)
-              <span className="block text-xs text-white/30">
+              <span className="block text-xs text-slate-500">
                 Off is recommended for graded exams: students see only that the answer was saved.
               </span>
             </span>
@@ -296,7 +296,7 @@ export default function ExamSetup() {
           </div>
 
           <div className="flex items-center justify-between gap-3 mt-3">
-            <p className="text-white/30 text-xs">
+            <p className="text-slate-500 text-xs">
               Instructions are shown to assigned students. Schedule values are interpreted in your browser timezone.
             </p>
             <button
@@ -313,34 +313,34 @@ export default function ExamSetup() {
           <div key={level} className="mb-8">
             <div className="flex items-center gap-3 mb-4">
               <DifficultyBadge level={level} size="lg" />
-              <span className="text-white/40 text-sm">{byDifficulty(level).length} questions</span>
+              <span className="text-slate-600 text-sm">{byDifficulty(level).length} questions</span>
             </div>
             <div className="space-y-3">
               {byDifficulty(level).map((q, i) => (
                 <motion.div key={getQId(q) || i} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1">
-                      <p className="font-medium text-white text-sm mb-3">
-                        <span className="text-white/30 mr-2">{i + 1}.</span>{q.text}
+                      <p className="font-medium text-slate-900 text-sm mb-3">
+                        <span className="text-slate-500 mr-2">{i + 1}.</span>{q.text}
                       </p>
                       <div className="grid grid-cols-2 gap-2">
                         {q.options.map((opt, oi) => (
                           <div key={oi} className={`text-xs px-3 py-2 rounded-lg ${
                             oi === q.correctOption
-                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-white/5 text-white/50'
+                              ? 'bg-emerald-500/20 text-emerald-700 border border-emerald-500/30'
+                              : 'bg-slate-50 text-slate-600'
                           }`}>
                             {['A', 'B', 'C', 'D'][oi]}. {opt}
                           </div>
                         ))}
                       </div>
-                      <p className="text-white/30 text-xs mt-2">Topic: {q.topic} · {q.points} pts</p>
+                      <p className="text-slate-500 text-xs mt-2">Topic: {q.topic} · {q.points} pts</p>
                     </div>
                     <button
                       onClick={() => handleDelete(getQId(q))}
                       disabled={deletingId === getQId(q)}
                       title="Delete question"
-                      className="text-white/20 hover:text-red-400 transition-colors flex-shrink-0 disabled:opacity-40"
+                      className="text-slate-500 hover:text-red-700 transition-colors flex-shrink-0 disabled:opacity-40"
                     >
                       <Trash2 size={15} />
                     </button>
@@ -348,7 +348,7 @@ export default function ExamSetup() {
                 </motion.div>
               ))}
               {byDifficulty(level).length === 0 && (
-                <div className="card text-center py-6 text-white/20 text-sm">No {level} questions yet</div>
+                <div className="card text-center py-6 text-slate-500 text-sm">No {level} questions yet</div>
               )}
             </div>
           </div>
@@ -359,29 +359,29 @@ export default function ExamSetup() {
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          className="modal-overlay"
           onClick={(e) => e.target === e.currentTarget && setShowAddForm(false)}
         >
-          <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="card w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+          <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="card modal-panel max-w-2xl">
             <div className="flex items-center justify-between mb-6">
               <h2 className="font-bold text-lg flex items-center gap-2">
-                <BookOpen size={18} className="text-indigo-400" /> Add Question
+                <BookOpen size={18} className="text-brand-700" /> Add Question
               </h2>
-              <button onClick={() => setShowAddForm(false)} className="text-white/40 hover:text-white">✕</button>
+              <button onClick={() => setShowAddForm(false)} className="text-slate-600 hover:text-slate-900">✕</button>
             </div>
 
             <form onSubmit={handleAddQuestion} className="space-y-4">
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Question Text *</label>
+                <label className="text-xs text-slate-600 mb-1 block">Question Text *</label>
                 <textarea className="input resize-none h-24" value={newQ.text}
                   onChange={(e) => setNewQ({ ...newQ, text: e.target.value })} required />
               </div>
 
               {newQ.options.map((opt, i) => (
                 <div key={i}>
-                  <label className="text-xs text-white/50 mb-1 block flex items-center gap-2">
+                  <label className="text-xs text-slate-600 mb-1 block flex items-center gap-2">
                     Option {['A', 'B', 'C', 'D'][i]}
-                    {i === newQ.correctOption && <span className="text-emerald-400 text-xs">✓ Correct</span>}
+                    {i === newQ.correctOption && <span className="text-emerald-700 text-xs">✓ Correct</span>}
                   </label>
                   <div className="flex gap-2">
                     <input className="input flex-1" value={opt}
@@ -396,8 +396,8 @@ export default function ExamSetup() {
                       onClick={() => setNewQ({ ...newQ, correctOption: i })}
                       className={`px-3 rounded-lg border text-xs font-semibold transition-all ${
                         i === newQ.correctOption
-                          ? 'bg-emerald-600/30 border-emerald-500/50 text-emerald-400'
-                          : 'border-white/10 text-white/30 hover:border-white/20'
+                          ? 'bg-emerald-600/30 border-emerald-500/50 text-emerald-700'
+                          : 'border-slate-200 text-slate-500 hover:border-slate-300'
                       }`}
                     >
                       Correct
@@ -408,7 +408,7 @@ export default function ExamSetup() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs text-white/50 mb-1 block">Difficulty</label>
+                  <label className="text-xs text-slate-600 mb-1 block">Difficulty</label>
                   <select className="input" value={newQ.difficulty}
                     onChange={(e) => setNewQ({ ...newQ, difficulty: e.target.value as 'easy' | 'medium' | 'hard' })}>
                     <option value="easy">Easy (10 pts)</option>
@@ -417,7 +417,7 @@ export default function ExamSetup() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs text-white/50 mb-1 block">Topic</label>
+                  <label className="text-xs text-slate-600 mb-1 block">Topic</label>
                   <input className="input" value={newQ.topic}
                     onChange={(e) => setNewQ({ ...newQ, topic: e.target.value })
                     } placeholder="e.g. Networking" />

@@ -236,7 +236,7 @@ export function setupSocketHandlers(io: Server): void {
       next(new Error('ACCOUNT_INACTIVE'));
       return;
     }
-    if (row.mustChangePassword) {
+    if (row.mustChangePassword && row.role !== 'student') {
       next(new Error('PASSWORD_CHANGE_REQUIRED'));
       return;
     }

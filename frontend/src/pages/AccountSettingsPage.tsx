@@ -47,19 +47,19 @@ export default function AccountSettingsPage() {
       <div className="max-w-xl mx-auto">
         <button
           onClick={() => navigate(home)}
-          className="flex items-center gap-2 text-white/50 hover:text-white mb-6 transition-colors"
+          className="flex items-center gap-2 text-slate-600 hover:text-slate-900 mb-6 transition-colors"
         >
           <ArrowLeft size={16} /> Back
         </button>
 
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-12 h-12 rounded-xl bg-indigo-600/20 flex items-center justify-center">
-              <ShieldCheck className="w-6 h-6 text-indigo-400" />
+            <div className="w-12 h-12 rounded-xl bg-brand-600/20 flex items-center justify-center">
+              <ShieldCheck className="w-6 h-6 text-brand-700" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-white">Account Settings</h1>
-              <p className="text-white/40 text-sm">
+              <h1 className="text-2xl font-bold text-slate-900">Account Settings</h1>
+              <p className="text-slate-600 text-sm">
                 {user?.name} · {user?.rollNo}
                 {user?.email ? ` · ${user.email}` : ''}
               </p>
@@ -68,13 +68,13 @@ export default function AccountSettingsPage() {
 
           <div className="card mb-4">
             <div className="flex items-center gap-2 mb-4">
-              <KeyRound size={16} className="text-indigo-400" />
-              <h2 className="font-semibold text-white">Change Password</h2>
+              <KeyRound size={16} className="text-brand-700" />
+              <h2 className="font-semibold text-slate-900">Change Password</h2>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs text-white/50 mb-1.5">Current password</label>
+                <label className="block text-xs text-slate-600 mb-1.5">Current password</label>
                 <input
                   type="password"
                   className="input"
@@ -85,7 +85,7 @@ export default function AccountSettingsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-white/50 mb-1.5">New password</label>
+                <label className="block text-xs text-slate-600 mb-1.5">New password</label>
                 <input
                   type="password"
                   className="input"
@@ -96,7 +96,7 @@ export default function AccountSettingsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-white/50 mb-1.5">Confirm new password</label>
+                <label className="block text-xs text-slate-600 mb-1.5">Confirm new password</label>
                 <input
                   type="password"
                   className="input"
@@ -114,13 +114,13 @@ export default function AccountSettingsPage() {
 
           <div className="card flex items-center justify-between">
             <div>
-              <p className="font-semibold text-white text-sm">Sign out of this device</p>
-              <p className="text-white/40 text-xs mt-0.5">Your server-side session will be revoked.</p>
+              <p className="font-semibold text-slate-900 text-sm">Sign out of this device</p>
+              <p className="text-slate-600 text-xs mt-0.5">Your server-side session will be revoked.</p>
             </div>
             <button
               onClick={async () => {
                 await logout();
-                window.location.assign('/login');
+                window.location.assign('/');
               }}
               className="btn-secondary text-sm py-2"
             >

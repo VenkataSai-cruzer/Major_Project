@@ -111,10 +111,11 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
     }
   }
 
-  // Temporary-password gate (server-side): until the password is changed,
-  // only self view, password change and logout are reachable. Everything
-  // else — exam APIs included — is refused, whatever the client shows.
-  if (user.mustChangePassword) {
+  // Temporary-password gate (server-side, staff/admin only): until the
+  // password is changed, only self view, password change and logout are
+  // reachable. Students have no login/password at all — the lobby issues
+  // their session from device + seat assignment — so this never applies.
+  if (user.mustChangePassword && user.role !== 'student') {
     const path = `${req.baseUrl || ''}${req.path || ''}`;
     const allowed = ['/api/auth/me', '/api/auth/password', '/api/auth/logout'];
     if (!allowed.includes(path)) {

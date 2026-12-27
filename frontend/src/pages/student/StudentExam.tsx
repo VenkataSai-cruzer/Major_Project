@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShieldCheck, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, AlertTriangle, CheckCircle2, PauseCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getSocket } from '../../lib/socket';
 import api, { getApiError } from '../../lib/api';
@@ -299,7 +299,7 @@ export default function StudentExam() {
 
     socket.on(SOCKET_EVENTS.EXAM_PAUSE, () => {
       setIsPaused(true);
-      toast('Exam paused by teacher', { icon: '⏸️' });
+      toast('Exam paused by teacher');
     });
 
     socket.on(SOCKET_EVENTS.EXAM_RESUME, () => {
@@ -519,7 +519,7 @@ export default function StudentExam() {
             className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center backdrop-blur-sm"
           >
             <div className="exam-card px-10 py-8 text-center">
-              <div className="mb-3 text-5xl">⏸️</div>
+              <PauseCircle className="mx-auto mb-3 h-12 w-12 text-slate-400" aria-hidden />
               <h2 className="text-2xl font-semibold text-slate-900">Exam paused</h2>
               <p className="mt-2 text-sm text-slate-500">Waiting for your invigilator to resume…</p>
             </div>
@@ -535,7 +535,7 @@ export default function StudentExam() {
               <ShieldCheck size={16} className="text-white" />
             </span>
             <div className="leading-tight">
-              <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-white/70">PROCTIFY</p>
+              <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-white/70">SecureAssess</p>
               <p className="text-sm font-semibold text-white">Examination</p>
             </div>
           </div>
@@ -599,13 +599,13 @@ export default function StudentExam() {
       )}
 
       {/* Question Area */}
-      <main className="flex-1 flex items-center justify-center p-8">
+      <main className="flex-1 overflow-y-auto p-4 sm:p-8"><div className="mx-auto flex min-h-full w-full max-w-2xl items-center">
         {question ? (
           <motion.div
             key={question._id}
-            initial={{ opacity: 0, y: 30 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 200, damping: 20 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
             className="w-full max-w-2xl"
           >
             {/* Topic */}
@@ -638,7 +638,7 @@ export default function StudentExam() {
                 return (
                   <motion.button
                     key={i}
-                    whileHover={!answered ? { scale: 1.01 } : {}}
+                    whileHover={!answered ? { scale: 1.002 } : {}}
                     whileTap={!answered ? { scale: 0.99 } : {}}
                     onClick={() => !answered && setSelected(i)}
                     className={optStyle}
@@ -693,7 +693,7 @@ export default function StudentExam() {
           </motion.div>
         ) : (
           joinError ? (
-            <div className="exam-card max-w-md px-8 py-8 text-center" role="alert">
+            <div className="exam-card mx-auto w-full max-w-md px-8 py-8 text-center" role="alert">
               <AlertTriangle className="mx-auto mb-3 text-red-600" size={28} />
               <p className="text-sm font-medium text-slate-800">{joinError}</p>
               <button onClick={() => window.location.reload()} className="exam-btn mt-5 w-full text-sm">
@@ -701,12 +701,13 @@ export default function StudentExam() {
               </button>
             </div>
           ) : (
-          <div className="text-center text-slate-400">
+          <div className="mx-auto text-center text-slate-400">
             <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-brand-700" />
             <p className="text-sm">Loading question…</p>
           </div>
           )
         )}
+        </div>
       </main>
 
       {/* Level progress bar */}
