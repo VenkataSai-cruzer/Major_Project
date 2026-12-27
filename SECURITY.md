@@ -183,6 +183,35 @@ immutable store if that threat is in scope.
 - Phase 2 will add LAN/network binding and exam assignment; the handshake/role checks
   are structured so a network-identity check can be added without changing clients.
 
+### Exam-session security (Phase 1 fixes, migration 015)
+
+The server is the authority for every examination rule; the student screen is
+never trusted:
+
+- **Served question only.** The server stores `currentQuestionId` per session
+  and accepts an answer only for that question (`QUESTION_NOT_SERVED`
+  otherwise), on both REST and socket paths. Refresh/reconnect returns the
+  same question.
+- **No question bank for students.** Exam reads require explicit candidate
+  eligibility; students receive metadata only, never the bank or answer key.
+  `/active/current` only returns an exam the account may sit or manage, and a
+  teacher only sees/manages their own examinations.
+- **Single-window lease.** One lease per session (login session + socket,
+  30-second TTL refreshed by the 1-second heartbeat/answers, 10-second grace
+  after a socket drops). A second login or second tab is blocked with
+  `EXAM_SESSION_ACTIVE_ELSEWHERE`, audited, and alerted to the teacher.
+  Refresh and spare-system recovery resume the same session and question
+  after the lease expires.
+- **Under-review release.** Start/join/refresh can never reactivate an
+  `under_review` or `disqualified` session. Only the assigned teacher or an
+  admin can release it (`POST /api/exam/session/:id/release`, audited).
+- **Pause/stop on the server.** Teacher control state is persisted
+  (`exams.controlState`). Answers are rejected while paused/stopped on both
+  channels; pause freezes the server clock and resume shifts deadlines by
+  the pause length (never past the scheduled window end); stop finalizes all
+  sessions. Every control action requires the assigned/creating teacher or
+  an admin.
+
 ## 8. Deployment requirements
 
 - Serve the frontend and API over **HTTPS** in any real deployment. Set
@@ -206,14 +235,16 @@ prints a warning when cookies are not Secure.
 ## 9. Automated tests
 
 ```bash
-cd backend
-npm test          # 49 tests in 7 suites; each test file gets its own temp SQLite DB
-npm run typecheck
-npm run build
-cd ../frontend
+npm run test:all  # typecheck + backend tests + build, from the repo root
+npm test          # backend tests only (189 tests; each file gets its own temp SQLite DB)
 npm run typecheck
 npm run build
 ```
+
+GitHub Actions CI (`.github/workflows/ci.yml`) runs install, typecheck,
+backend tests and build on every push and pull request. Exam-security
+regression tests live in `backend/tests/examSecurityPhase1.test.ts`: one
+exploit-blocked plus normal-flow test per Phase 1 fix.
 
 Coverage includes valid/invalid/suspended logins, expired and tampered JWT handling,
 logout and refresh rotation, throttling, password policy, session invalidation on

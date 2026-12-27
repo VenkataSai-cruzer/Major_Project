@@ -6,6 +6,7 @@ import { requireStudentExamNetwork } from '../middleware/examNetwork';
 import { requireLabWorkstation } from '../middleware/labWorkstation';
 import { requireStudentExamDevice } from '../middleware/deviceAuth';
 import { getNextQuestion } from '../services/adaptiveEngine';
+import { claimLease, ensureServedQuestion } from '../services/examGuard';
 
 const router = Router();
 
@@ -42,9 +43,27 @@ router.get('/next/:sessionId', authenticate, requireLabWorkstation, requireStude
     return;
   }
 
+  if (user.role === 'student') {
+    const lease = claimLease(session, req.sessionId);
+    if (!lease.ok) {
+      res.status(409).json({
+        error: 'This examination is already open in another window or login.',
+        code: lease.code,
+      });
+      return;
+    }
+  }
+
   const answered = JSON.parse(session.answeredQuestions || '[]');
   const answeredIds = answered.map((entry: any) => entry.questionId);
-  const question = getNextQuestion(session.examId, session.currentLevel, answeredIds);
+  // A student always gets the same served question back; only staff may peek
+  // at what would come next without changing the session.
+  const question =
+    user.role === 'student'
+      ? ensureServedQuestion(session)
+      : session.currentQuestionId
+        ? db.prepare('SELECT * FROM questions WHERE id = ?').get(session.currentQuestionId)
+        : getNextQuestion(session.examId, session.currentLevel, answeredIds);
 
   res.json({
     question: question ? (user.role === 'student' ? forStudent(question) : withId(question)) : null,

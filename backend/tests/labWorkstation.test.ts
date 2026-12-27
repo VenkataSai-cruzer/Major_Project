@@ -27,6 +27,10 @@ async function fixture() {
   const examId = seedExam(teacher.id, 'active');
   seedQuestion(examId);
   const student = await seedUser();
+  db.prepare('UPDATE exams SET assignedTeacherId = ? WHERE id = ?').run(teacher.id, examId);
+  db.prepare(
+    'INSERT INTO exam_candidate_eligibilities (id, examId, studentId, assignedBy) VALUES (?, ?, ?, ?)'
+  ).run(crypto.randomUUID(), examId, student.id, teacher.id);
   const sessionId = seedSession(student.id, examId);
   const { agent } = await loginAgent(app, student.rollNo, student.password);
   return { teacher, examId, sessionId, student, agent };

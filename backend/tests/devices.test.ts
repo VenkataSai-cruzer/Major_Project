@@ -232,10 +232,10 @@ describe('Device authorization for examinations', () => {
     assert.equal(wrong.status, 403);
     assert.equal(wrong.body.code, 'EXAM_DEVICE_UNAUTHORIZED');
 
+    assign(fixture.student.id, fixture.teacher.id, fixture.examId);
     const allowed = await withDevice(fixture.agent.get(`/api/exam/${fixture.examId}`), device.deviceId, device.credential);
     assert.equal(allowed.status, 200);
 
-    assign(fixture.student.id, fixture.teacher.id, fixture.examId);
     const started = await withDevice(
       fixture.agent.post(`/api/exam/${fixture.examId}/session/start`),
       device.deviceId,

@@ -40,6 +40,8 @@ interface TimingRow {
   socketId: string | null;
   duration: number;
   scheduledEndAt: string | null;
+  controlState: string | null;
+  controlPausedAt: string | null;
 }
 
 const DEFAULT_DURATION_SECONDS = 3600;
@@ -91,7 +93,8 @@ function readTimingRow(sessionId: string): TimingRow | undefined {
   return db
     .prepare(
       `SELECT s.id, s.studentId, s.examId, s.status, s.startTime, s.createdAt,
-              s.deadlineAt, s.socketId, e.duration, e.scheduledEndAt
+              s.deadlineAt, s.socketId, e.duration, e.scheduledEndAt,
+              e.controlState, e.controlPausedAt
          FROM exam_sessions s
          JOIN exams e ON e.id = s.examId
         WHERE s.id = ?`
@@ -108,6 +111,17 @@ export function ensureSessionDeadline(sessionId: string): SessionTiming | null {
   if (!row) return null;
 
   if (parseTimestamp(row.deadlineAt) !== null) {
+    // Teacher pause freezes the clock: remaining time is measured at the
+    // pause instant and the session cannot expire while paused. On resume
+    // the deadline is shifted by the pause length (see socket control).
+    if (row.controlState === 'paused') {
+      const pausedAt = parseTimestamp(row.controlPausedAt) ?? Date.now();
+      return {
+        deadlineAt: row.deadlineAt as string,
+        remainingSeconds: remainingSecondsFor(row.deadlineAt, pausedAt),
+        expired: false,
+      };
+    }
     return {
       deadlineAt: row.deadlineAt as string,
       remainingSeconds: remainingSecondsFor(row.deadlineAt),
@@ -180,7 +194,7 @@ export function submitExpiredSessions(now = Date.now()): ExpiredSession[] {
               e.duration, e.scheduledEndAt
          FROM exam_sessions s
          JOIN exams e ON e.id = s.examId
-        WHERE s.status = 'active'`
+        WHERE s.status = 'active' AND COALESCE(e.controlState, 'running') != 'paused'`
     )
     .all() as Array<{
     id: string;

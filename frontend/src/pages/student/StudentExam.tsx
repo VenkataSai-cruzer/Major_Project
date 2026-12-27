@@ -229,6 +229,15 @@ export default function StudentExam() {
       }
     );
 
+    socket.on('session:error', (data: { code?: string }) => {
+      toast.error(
+        data?.code === 'EXAM_SESSION_ACTIVE_ELSEWHERE'
+          ? 'This exam is already open in another window or login.'
+          : 'Could not join the examination session.',
+        { duration: 8000 }
+      );
+    });
+
     socket.on('answer:error', (data: { code?: string }) => {
       toast.error(
         data?.code === 'EXAM_TIME_EXPIRED'
@@ -250,6 +259,7 @@ export default function StudentExam() {
       socket.off(SOCKET_EVENTS.EXAM_FORCE_SUBMIT);
       socket.off('exam:warning');
       socket.off('answer:error');
+      socket.off('session:error');
       socket.off(SOCKET_EVENTS.TIME_UPDATE);
       if (heartbeatInterval.current) clearInterval(heartbeatInterval.current);
     };

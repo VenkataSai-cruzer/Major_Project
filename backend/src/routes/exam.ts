@@ -11,6 +11,8 @@ import {
   expireSessionIfNeeded,
 } from '../services/examTiming';
 import { canManageExam } from '../services/examAccess';
+import { claimLease, ensureServedQuestion, examControlState, isEligibleStudent, refreshLease, setServedQuestion } from '../services/examGuard';
+import { getNextQuestion } from '../services/adaptiveEngine';
 import { applyScoreDelta, normalizeNegativeMarking, pointsForAnswer } from '../services/scoring';
 import {
   ExamSettingsError,
@@ -49,9 +51,16 @@ function canAccessSession(user: AuthRequest['user'], session: any): boolean {
   return session.studentId === user.id;
 }
 
-// GET /api/exam — staff only
-router.get('/', authenticate, requireTeacher, (_req: AuthRequest, res: Response): void => {
-  const exams = db.prepare('SELECT * FROM exams ORDER BY createdAt DESC').all();
+// GET /api/exam — staff only; a teacher sees only their own examinations
+router.get('/', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
+  const exams =
+    req.user!.role === 'admin'
+      ? db.prepare('SELECT * FROM exams ORDER BY createdAt DESC').all()
+      : db
+          .prepare(
+            'SELECT * FROM exams WHERE createdBy = ? OR assignedTeacherId = ? ORDER BY createdAt DESC'
+          )
+          .all(req.user!.id, req.user!.id);
   res.json(withId(exams));
 });
 
@@ -129,9 +138,32 @@ router.post('/', authenticate, requireTeacher, (req: AuthRequest, res: Response)
   res.status(201).json(withId(exam));
 });
 
-// GET /api/exam/active/current — any authenticated account
-router.get('/active/current', authenticate, requireLabWorkstation, requireStudentExamNetwork, requireStudentExamDevice, (_req: AuthRequest, res: Response): void => {
-  const exam = db.prepare("SELECT * FROM exams WHERE status = 'active' LIMIT 1").get() as any;
+// GET /api/exam/active/current — only an exam this account may actually sit/manage.
+// A student must never learn about an active exam they are not assigned to.
+router.get('/active/current', authenticate, requireLabWorkstation, requireStudentExamNetwork, requireStudentExamDevice, (req: AuthRequest, res: Response): void => {
+  const user = req.user!;
+  let exam: any;
+  if (user.role === 'student') {
+    exam = db
+      .prepare(
+        `SELECT e.* FROM exams e
+           JOIN exam_candidate_eligibilities c ON c.examId = e.id AND c.studentId = ?
+          WHERE e.status = 'active'
+          ORDER BY e.scheduledStartAt IS NULL, e.scheduledStartAt, e.createdAt
+          LIMIT 1`
+      )
+      .get(user.id);
+  } else if (user.role === 'admin') {
+    exam = db.prepare("SELECT * FROM exams WHERE status = 'active' ORDER BY createdAt LIMIT 1").get();
+  } else {
+    exam = db
+      .prepare(
+        `SELECT * FROM exams
+          WHERE status = 'active' AND (createdBy = ? OR assignedTeacherId = ?)
+          ORDER BY createdAt LIMIT 1`
+      )
+      .get(user.id, user.id);
+  }
   res.json(exam ? withId(exam) : null);
 });
 
@@ -155,11 +187,16 @@ router.get('/session/:sessionId', authenticate, requireLabWorkstation, requireSt
   }
 
   const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(session.examId) as any;
+  const currentQuestion =
+    req.user!.role === 'student' && session.status === 'active'
+      ? ensureServedQuestion(session)
+      : null;
   session.answeredQuestions = JSON.parse(session.answeredQuestions || '[]');
   session.violations = JSON.parse(session.violations || '[]');
   res.json({
     ...withId(session),
     examId: exam ? withId(exam) : null,
+    currentQuestion: currentQuestion ? forStudent(currentQuestion) : null,
     deadlineAt: timing?.deadlineAt ?? null,
     remainingSeconds: timing?.remainingSeconds ?? 0,
     serverTime: new Date().toISOString(),
@@ -180,6 +217,24 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, requireL
     return;
   }
 
+  const lease = claimLease(session, req.sessionId);
+  if (!lease.ok) {
+    res.status(409).json({
+      error: 'This examination is already open in another window or login.',
+      code: lease.code,
+    });
+    return;
+  }
+
+  const control = examControlState(session.examId);
+  if (control !== 'running') {
+    res.status(409).json({
+      error: control === 'paused' ? 'The examination is paused by your teacher.' : 'The examination has been stopped.',
+      code: control === 'paused' ? 'EXAM_PAUSED' : 'EXAM_STOPPED',
+    });
+    return;
+  }
+
   // Server deadline is authoritative: a late answer is rejected and the session
   // is submitted in the same request, regardless of what the client claims.
   const timing = expireSessionIfNeeded(session.id);
@@ -195,15 +250,20 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, requireL
     return;
   }
 
-  const question = db.prepare('SELECT * FROM questions WHERE id = ?').get(questionId) as any;
-  if (!question || question.examId !== session.examId) {
-    res.status(404).json({ error: 'Question not found for this examination.', code: 'NOT_FOUND' });
-    return;
-  }
-
   const answered = JSON.parse(session.answeredQuestions || '[]');
   if (answered.some((entry: any) => entry.questionId === questionId)) {
     res.status(409).json({ error: 'This question has already been answered.', code: 'ALREADY_ANSWERED' });
+    return;
+  }
+
+  // Only the one question the server served may be answered. A question ID
+  // supplied by the client is never trusted on its own.
+  const question = ensureServedQuestion(session);
+  if (!question || question.id !== questionId) {
+    res.status(403).json({
+      error: 'That is not the question served to you.',
+      code: 'QUESTION_NOT_SERVED',
+    });
     return;
   }
 
@@ -244,12 +304,13 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, requireL
     session.id
   );
 
-  const answeredIds = new Set(answered.map((entry: any) => entry.questionId));
-  const pool = db
-    .prepare('SELECT * FROM questions WHERE examId = ? AND difficulty = ?')
-    .all(session.examId, newLevel) as any[];
-  const nextQ = pool.filter((candidate) => !answeredIds.has(candidate.id));
-  const examComplete = nextQ.length === 0;
+  const nextQ = getNextQuestion(
+    session.examId,
+    newLevel,
+    answered.map((entry: any) => entry.questionId)
+  );
+  setServedQuestion(session.id, nextQ ? nextQ.id : null);
+  const examComplete = !nextQ;
 
   // Answering the last available question ends the session here, exactly like the
   // socket path, so the REST client cannot keep answering a completed attempt.
@@ -272,7 +333,7 @@ router.post('/session/:sessionId/answer', authenticate, requireStudent, requireL
     pointsEarned,
     newLevel,
     newScore,
-    nextQuestion: examComplete ? null : forStudent(nextQ[0]),
+    nextQuestion: examComplete ? null : forStudent(nextQ),
     examComplete,
     deadlineAt: timing?.deadlineAt ?? null,
     remainingSeconds: timing?.remainingSeconds ?? 0,
@@ -310,7 +371,9 @@ router.patch('/:id/status', authenticate, requireTeacher, (req: AuthRequest, res
     return;
   }
 
-  db.prepare('UPDATE exams SET status = ? WHERE id = ?').run(status, req.params.id);
+  db.prepare(
+    `UPDATE exams SET status = ?, controlState = ?, controlPausedAt = NULL WHERE id = ?`
+  ).run(status, status === 'completed' ? 'stopped' : 'running', req.params.id);
   const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(req.params.id);
 
   logAudit({
@@ -394,6 +457,14 @@ router.post('/:id/session/start', authenticate, requireStudent, requireLabWorkst
   } else if (['submitted', 'disqualified'].includes(session.status)) {
     res.status(400).json({ error: 'Session already ended', code: 'INVALID_STATE' });
     return;
+  } else if (session.status === 'under_review') {
+    // Refresh/start can never release an under-review session. Only the
+    // assigned teacher (or admin) can, through the release endpoint.
+    res.status(409).json({
+      error: 'Your examination is under review. Ask your teacher to release it.',
+      code: 'SESSION_UNDER_REVIEW',
+    });
+    return;
   } else {
     const resumed = expireSessionIfNeeded(session.id);
     if (resumed?.expired) {
@@ -411,6 +482,22 @@ router.post('/:id/session/start', authenticate, requireStudent, requireLabWorkst
     session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(session.id);
   }
 
+  const lease = claimLease(session, req.sessionId);
+  if (!lease.ok) {
+    logAudit({
+      eventType: 'EXAM_CONTROL',
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      targetUserId: null,
+      metadata: { examId: exam.id, action: 'double_session_blocked', sessionId: session.id },
+    });
+    res.status(409).json({
+      error: 'This examination is already open in another window or login.',
+      code: lease.code,
+    });
+    return;
+  }
+
   // Log exam start for audit trail.
   logAudit({
     eventType: 'EXAM_CONTROL',
@@ -420,13 +507,52 @@ router.post('/:id/session/start', authenticate, requireStudent, requireLabWorkst
     metadata: { examId: exam.id, action: 'start' },
   });
 
+  const servedQuestion = ensureServedQuestion(session);
+  session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(session.id);
   const timing = ensureSessionDeadline(session.id);
   res.json({
     ...withId(session),
+    currentQuestion: servedQuestion ? forStudent(servedQuestion) : null,
     deadlineAt: timing?.deadlineAt ?? null,
     remainingSeconds: timing?.remainingSeconds ?? 0,
     serverTime: new Date().toISOString(),
   });
+});
+
+// POST /api/exam/session/:sessionId/release — assigned teacher or admin only.
+// The only way an under_review session becomes active again.
+router.post('/session/:sessionId/release', authenticate, requireTeacher, (req: AuthRequest, res: Response): void => {
+  const session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(req.params.sessionId) as any;
+  if (!session) {
+    res.status(404).json({ error: 'Session not found.', code: 'NOT_FOUND' });
+    return;
+  }
+  const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(session.examId) as any;
+  if (!exam || !canManageExam(req.user, exam)) {
+    res.status(403).json({ error: 'You can only manage your own examinations.', code: 'FORBIDDEN' });
+    return;
+  }
+  if (session.status !== 'under_review') {
+    res.status(409).json({ error: 'Session is not under review.', code: 'INVALID_STATE' });
+    return;
+  }
+  // Release also clears the window lease so the student can rejoin cleanly
+  // (for example on a spare system) after teacher approval.
+  db.prepare(
+    `UPDATE exam_sessions
+        SET status = 'active', leaseAuthSessionId = NULL, leaseSocketId = NULL, leaseExpiresAt = NULL
+      WHERE id = ? AND status = 'under_review'`
+  ).run(session.id);
+  logAudit({
+    eventType: 'EXAM_CONTROL',
+    actorId: req.user!.id,
+    actorRole: req.user!.role,
+    targetUserId: session.studentId,
+    ...requestMeta(req),
+    metadata: { examId: session.examId, action: 'release_under_review', sessionId: session.id },
+  });
+  const updated = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(session.id);
+  res.json(withId(updated));
 });
 
 // GET /api/exam/:id — authenticated; sanitized and active-only for students
@@ -437,16 +563,26 @@ router.get('/:id', authenticate, requireLabWorkstation, requireStudentExamNetwor
     return;
   }
 
-  const questions = db.prepare('SELECT * FROM questions WHERE examId = ?').all(req.params.id) as any[];
-
   if (req.user!.role === 'student') {
-    if (exam.status !== 'active') {
-      res.status(403).json({ error: 'This examination is not available.', code: 'FORBIDDEN' });
+    if (exam.status !== 'active' || !isEligibleStudent(exam.id, req.user!.id)) {
+      res.status(403).json({ error: 'You are not assigned to this examination.', code: 'EXAM_UNASSIGNED' });
       return;
     }
-    res.json({ ...withId(exam), questions: questions.map(forStudent) });
+    // Exam metadata only. A student never receives the question bank; the
+    // server serves one question at a time through the session.
+    const count = db
+      .prepare('SELECT COUNT(*) AS n FROM questions WHERE examId = ?')
+      .get(req.params.id) as { n: number };
+    res.json({ ...withId(exam), questions: [], questionCount: count.n });
     return;
   }
+
+  if (!canManageExam(req.user, exam)) {
+    res.status(403).json({ error: 'You can only view your own examinations.', code: 'FORBIDDEN' });
+    return;
+  }
+
+  const questions = db.prepare('SELECT * FROM questions WHERE examId = ?').all(req.params.id) as any[];
 
   const parsedQuestions = questions.map((q) => withId({ ...q, options: JSON.parse(q.options) }));
   res.json({ ...withId(exam), questions: parsedQuestions });

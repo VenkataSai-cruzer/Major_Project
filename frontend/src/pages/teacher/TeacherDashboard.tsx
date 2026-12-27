@@ -127,6 +127,10 @@ export default function TeacherDashboard() {
       toast.error(`⚠️ System ${data.systemNo} (${data.studentName}): ${violationLabel}`, { duration: 5000 });
     });
 
+    socket.on('teacher:security_alert', (data: { type: string; studentName: string; rollNo: string }) => {
+      toast.error(`Security alert: second window/login blocked for ${data.studentName} (${data.rollNo})`, { duration: 8000 });
+    });
+
     socket.on(SOCKET_EVENTS.STUDENT_PROGRESS, (data: StudentState & { studentId: string }) => {
       setStudents((prev) => {
         const next = new Map(prev);
@@ -144,6 +148,7 @@ export default function TeacherDashboard() {
       socket.off(SOCKET_EVENTS.STUDENT_DISCONNECTED);
       socket.off(SOCKET_EVENTS.VIOLATION_ALERT);
       socket.off(SOCKET_EVENTS.STUDENT_PROGRESS);
+      socket.off('teacher:security_alert');
     };
   }, []);
 
@@ -164,6 +169,21 @@ export default function TeacherDashboard() {
     const examId = (activeExam as any)._id || (activeExam as any).id;
     socket.emit(SOCKET_EVENTS.EXAM_CONTROL, { action: 'force_submit', examId, targetStudentId: studentId });
     toast('Force submitted student exam', { icon: '📤' });
+  };
+
+  const handleRelease = async (student: StudentState) => {
+    try {
+      await api.post(`/exam/session/${student.sessionId}/release`);
+      toast.success(`${student.name} released from review`);
+      setStudents((prev) => {
+        const next = new Map(prev);
+        const existing = next.get(student.userId);
+        if (existing) next.set(student.userId, { ...existing, status: 'active' });
+        return next;
+      });
+    } catch {
+      toast.error('Could not release this student');
+    }
   };
 
   const handleLogout = async () => {
@@ -327,6 +347,7 @@ export default function TeacherDashboard() {
                       <StudentCard
                         student={student}
                         onForceSubmit={() => handleForceSubmit(student.userId)}
+                        onRelease={() => handleRelease(student)}
                       />
                     </motion.div>
                   ))}

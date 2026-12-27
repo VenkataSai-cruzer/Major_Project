@@ -19,6 +19,7 @@ interface StudentState {
 interface Props {
   student: StudentState;
   onForceSubmit: () => void;
+  onRelease?: () => void;
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -29,7 +30,7 @@ const STATUS_COLORS: Record<string, string> = {
   pending: 'border-white/10',
 };
 
-export default function StudentCard({ student, onForceSubmit }: Props) {
+export default function StudentCard({ student, onForceSubmit, onRelease }: Props) {
   const violationColor =
     student.violationCount === 0 ? 'text-emerald-400' :
     student.violationCount <= 2 ? 'text-amber-400' : 'text-red-400';
@@ -111,6 +112,15 @@ export default function StudentCard({ student, onForceSubmit }: Props) {
         })}>
           {student.status}
         </span>
+        {student.status === 'under_review' && onRelease && (
+          <button
+            onClick={(e) => { e.stopPropagation(); onRelease(); }}
+            className="flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 transition-colors"
+            title="Release under-review session"
+          >
+            Release
+          </button>
+        )}
         {student.status === 'active' && (
           <button
             onClick={(e) => { e.stopPropagation(); onForceSubmit(); }}
