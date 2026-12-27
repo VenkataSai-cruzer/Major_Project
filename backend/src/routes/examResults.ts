@@ -5,6 +5,13 @@ import { logAudit, requestMeta } from '../services/audit';
 import { canManageExam } from '../services/examAccess';
 import { examMaxMarks } from '../services/examGuard';
 import { toCsv } from '../utils/csv';
+import {
+  certificateSettings, computeResults, ensureCertificateCode,
+  type ComputedResult,
+} from '../services/results';
+import { generateClassResultsPdf, generateStudentResultPdf } from '../services/resultsPdf';
+import { generateCertificate } from '../services/certificateGenerator';
+import { createZip, type ZipEntry } from '../utils/zip';
 
 /**
  * Examination results, cohort summary, CSV export and result publication.
@@ -158,25 +165,6 @@ function toRow(
   };
 }
 
-function buildSummary(rows: ResultRow[]) {
-  const completed = rows.filter((row) =>
-    ['submitted', 'under_review', 'disqualified'].includes(row.sessionStatus)
-  );
-  const scores = completed.map((row) => row.score);
-
-  return {
-    assigned: rows.length,
-    notStarted: rows.filter((row) => row.sessionStatus === 'not_started').length,
-    inProgress: rows.filter((row) => row.sessionStatus === 'active').length,
-    submitted: rows.filter((row) => row.sessionStatus === 'submitted').length,
-    underReview: rows.filter((row) => row.sessionStatus === 'under_review').length,
-    disqualified: rows.filter((row) => row.sessionStatus === 'disqualified').length,
-    withViolations: rows.filter((row) => row.violationCount > 0).length,
-    averageScore: scores.length > 0 ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length) : 0,
-    highestScore: scores.length > 0 ? Math.max(...scores) : 0,
-  };
-}
-
 function fail(res: Response, status: number, error: string, code: string): void {
   res.status(status).json({ error, code });
 }
@@ -233,7 +221,7 @@ router.get(
     const exam = authorizeExam(req, res);
     if (!exam) return;
 
-    const rows = buildResultRows(exam.id);
+    const { rows, summary } = computeResults(exam);
     res.json({
       exam: {
         id: exam.id,
@@ -244,8 +232,10 @@ router.get(
         scheduledEndAt: exam.scheduledEndAt ?? null,
         maxMarks: examMaxMarks(exam.id),
         negativeMarking: Number(exam.negativeMarking) || 0,
+        passPercentage: Number((exam as any).passPercentage ?? 40),
+        resultsGeneratedAt: (exam as any).resultsGeneratedAt ?? null,
       },
-      summary: buildSummary(rows),
+      summary,
       results: rows,
     });
   }
@@ -290,7 +280,7 @@ router.get(
     const exam = authorizeExam(req, res);
     if (!exam) return;
 
-    const rows = buildResultRows(exam.id);
+    const { rows } = computeResults(exam);
     const maxMarks = examMaxMarks(exam.id);
 
     const csv = toCsv(
@@ -302,6 +292,10 @@ router.get(
         'Session Status',
         'Score',
         'Max Marks',
+        'Percentage',
+        'Grade',
+        'Rank',
+        'Result',
         'Answered',
         'Correct',
         'Accuracy %',
@@ -318,6 +312,10 @@ router.get(
         row.sessionStatus,
         row.score,
         maxMarks,
+        row.percentage ?? '',
+        row.grade ?? '',
+        row.rank ?? '',
+        row.result,
         row.answeredCount,
         row.correctCount,
         row.accuracy,
@@ -514,5 +512,308 @@ router.get(
     });
   }
 );
+
+
+// ── Results generation, PDFs and ZIP downloads ─────────────────────────────
+
+function safeFilePart(value: string): string {
+  return value.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'exam';
+}
+
+function sectionLabel(rows: ComputedResult[], exam: any): string {
+  const labels = new Set(
+    rows.map((r) => [r.classYear, r.section].filter(Boolean).join(' ')).filter(Boolean)
+  );
+  if (labels.size === 1) return [...labels][0];
+  if (labels.size > 1) return [...labels].slice(0, 3).join(', ');
+  return exam.timetableSlot || '';
+}
+
+function examFileStamp(exam: any): string {
+  const date = examDate(exam);
+  const day = date ? new Date(date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+  return `${safeFilePart(exam.title)}-${day}`;
+}
+
+function examDate(exam: any): string | null {
+  return exam.scheduledStartAt || exam.startedAt || exam.createdAt || null;
+}
+
+function sendPdf(res: Response, bytes: Uint8Array, filename: string): void {
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${filename}"`,
+  });
+  res.send(Buffer.from(bytes));
+}
+
+/**
+ * POST /api/exam/:examId/results/generate — (re)generate results.
+ * Recomputed from stored sessions every time: safe to press again after a
+ * late submission, a review release, or a pass-percentage change.
+ */
+router.post(
+  '/:examId/results/generate',
+  authenticate,
+  requireTeacher,
+  (req: AuthRequest, res: Response): void => {
+    const exam = authorizeExam(req, res);
+    if (!exam) return;
+
+    const { passPercentage } = req.body || {};
+    if (passPercentage !== undefined) {
+      const value = Number(passPercentage);
+      if (!Number.isFinite(value) || value < 0 || value > 100) {
+        fail(res, 400, 'Pass percentage must be between 0 and 100.', 'VALIDATION_ERROR');
+        return;
+      }
+      db.prepare('UPDATE exams SET passPercentage = ? WHERE id = ?').run(value, exam.id);
+      (exam as any).passPercentage = value;
+    }
+
+    const generatedAt = new Date().toISOString();
+    db.prepare('UPDATE exams SET resultsGeneratedAt = ?, resultsGeneratedBy = ? WHERE id = ?')
+      .run(generatedAt, req.user!.id, exam.id);
+
+    const { rows, summary } = computeResults(exam);
+    logAudit({
+      eventType: 'EXAM_RESULTS_GENERATED',
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      targetUserId: null,
+      ...requestMeta(req),
+      metadata: {
+        examId: exam.id, appeared: summary.appeared, passed: summary.passed,
+        failed: summary.failed, absent: summary.absent,
+        passPercentage: Number((exam as any).passPercentage ?? 40),
+      },
+    });
+    res.json({
+      examId: exam.id,
+      resultsGeneratedAt: generatedAt,
+      passPercentage: Number((exam as any).passPercentage ?? 40),
+      summary,
+      results: rows,
+    });
+  }
+);
+
+/** GET /api/exam/:examId/results/pdf — class results sheet (teacher/admin). */
+router.get(
+  '/:examId/results/pdf',
+  authenticate,
+  requireTeacher,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    const exam = authorizeExam(req, res);
+    if (!exam) return;
+    try {
+      const { rows, summary } = computeResults(exam);
+      const bytes = await generateClassResultsPdf({
+        institutionName: certificateSettings().institutionName,
+        examTitle: exam.title,
+        examDate: examDate(exam),
+        sectionLabel: sectionLabel(rows, exam),
+        passPercentage: Number((exam as any).passPercentage ?? 40),
+        maxMarks: examMaxMarks(exam.id),
+        rows,
+        summary,
+        generatedAt: new Date().toISOString(),
+      });
+      logAudit({
+        eventType: 'EXAM_RESULTS_EXPORTED', actorId: req.user!.id, actorRole: req.user!.role,
+        targetUserId: null, ...requestMeta(req),
+        metadata: { examId: exam.id, kind: 'class-results-pdf', students: rows.length },
+      });
+      sendPdf(res, bytes, `results-${examFileStamp(exam)}.pdf`);
+    } catch (err) {
+      console.error('Results PDF error:', err);
+      fail(res, 500, 'Results PDF generation failed. Please try again.', 'RESULTS_PDF_FAILED');
+    }
+  }
+);
+
+async function studentResultPdf(exam: any, row: ComputedResult): Promise<Uint8Array> {
+  return generateStudentResultPdf({
+    institutionName: certificateSettings().institutionName,
+    examTitle: exam.title,
+    examDate: examDate(exam),
+    passPercentage: Number(exam.passPercentage ?? 40),
+    row,
+    generatedAt: new Date().toISOString(),
+  });
+}
+
+/** GET /api/exam/:examId/results/student/:studentId/pdf — marksheet (staff). */
+router.get(
+  '/:examId/results/student/:studentId/pdf',
+  authenticate,
+  requireTeacher,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    const exam = authorizeExam(req, res);
+    if (!exam) return;
+    const { rows } = computeResults(exam);
+    const row = rows.find((r) => r.studentId === req.params.studentId);
+    if (!row) { fail(res, 404, 'Student not found in this examination.', 'NOT_FOUND'); return; }
+    try {
+      sendPdf(res, await studentResultPdf(exam, row),
+        `result-${safeFilePart(row.rollNo)}-${safeFilePart(row.name)}.pdf`);
+    } catch (err) {
+      console.error('Student result PDF error:', err);
+      fail(res, 500, 'Result PDF generation failed. Please try again.', 'RESULTS_PDF_FAILED');
+    }
+  }
+);
+
+/** GET /api/exam/:examId/my-result/pdf — student's own marksheet, after publish. */
+router.get(
+  '/:examId/my-result/pdf',
+  authenticate,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    if (req.user!.role !== 'student') {
+      fail(res, 403, 'Only students download their own result here.', 'FORBIDDEN');
+      return;
+    }
+    const exam = readExam(req.params.examId);
+    if (!exam) { fail(res, 404, 'Exam not found.', 'NOT_FOUND'); return; }
+    if (!exam.resultsPublished) {
+      fail(res, 403, 'Results are not published yet.', 'RESULTS_NOT_PUBLISHED');
+      return;
+    }
+    const { rows } = computeResults(exam);
+    const row = rows.find((r) => r.studentId === req.user!.id);
+    if (!row || !row.sessionId) {
+      fail(res, 404, 'No result found for you in this examination.', 'NOT_FOUND');
+      return;
+    }
+    try {
+      sendPdf(res, await studentResultPdf(exam, row),
+        `result-${safeFilePart(row.rollNo)}-${safeFilePart(row.name)}.pdf`);
+    } catch (err) {
+      console.error('Student result PDF error:', err);
+      fail(res, 500, 'Result PDF generation failed. Please try again.', 'RESULTS_PDF_FAILED');
+    }
+  }
+);
+
+async function certificatePdfFor(exam: any, row: ComputedResult): Promise<Uint8Array> {
+  const session = db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(row.sessionId) as any;
+  const settings = certificateSettings();
+  const code = ensureCertificateCode(row.sessionId!, row.certificateCode);
+  return generateCertificate({
+    studentName: row.name,
+    rollNo: row.rollNo,
+    examTitle: exam.title,
+    score: row.score,
+    maxScore: row.maxMarks || 100,
+    accuracy: row.accuracy,
+    levelReached: (session?.currentLevel || 'easy') as 'easy' | 'medium' | 'hard',
+    violationCount: row.violationCount,
+    completedAt: row.endedAt || new Date().toISOString(),
+    verificationCode: code,
+    template: settings.template,
+    institutionName: settings.institutionName,
+    institutionTagline: settings.institutionTagline,
+    principalName: settings.principalName,
+    teacherLabel: settings.teacherLabel,
+    principalLabel: settings.principalLabel,
+    percentage: row.percentage,
+    grade: row.grade,
+    rank: row.rank,
+    section: row.section,
+    classYear: row.classYear,
+    department: row.department,
+  });
+}
+
+/**
+ * ZIP of every eligible student's PDF. Published results only; students who
+ * are skipped are named with the reason inside the ZIP (_skipped.txt) and in
+ * response headers — never silently dropped. Nothing eligible = clear 422.
+ */
+async function sendPdfZip(
+  req: AuthRequest, res: Response, kind: 'certificates' | 'results'
+): Promise<void> {
+  const exam = authorizeExam(req, res);
+  if (!exam) return;
+  if (!exam.resultsPublished) {
+    fail(res, 409,
+      'Publish results first, then download the ZIP. Students in the ZIP must have published results.',
+      'RESULTS_NOT_PUBLISHED');
+    return;
+  }
+  const { rows } = computeResults(exam);
+  const eligible = rows.filter((r) =>
+    kind === 'certificates'
+      ? r.certificateEligible
+      : !!r.sessionId && ['submitted', 'under_review', 'disqualified'].includes(r.sessionStatus)
+  );
+  const skipped = rows
+    .filter((r) => !eligible.includes(r))
+    .map((r) => ({
+      rollNo: r.rollNo, name: r.name,
+      reason: kind === 'certificates'
+        ? r.certificateSkipReason || 'Not eligible'
+        : r.result === 'Absent' ? 'Absent — did not write the exam' : 'Exam still in progress',
+    }));
+
+  if (eligible.length === 0) {
+    res.status(422).json({
+      error: kind === 'certificates'
+        ? 'No student is eligible for a certificate yet.'
+        : 'No student has a finished result yet.',
+      code: 'NO_ELIGIBLE_STUDENTS',
+      skipped,
+    });
+    return;
+  }
+
+  try {
+    const entries: ZipEntry[] = [];
+    const usedNames = new Set<string>();
+    for (const row of eligible) {
+      const bytes = kind === 'certificates'
+        ? await certificatePdfFor(exam, row)
+        : await studentResultPdf(exam, row);
+      let name = `${safeFilePart(row.rollNo)}_${safeFilePart(row.name)}.pdf`;
+      if (usedNames.has(name)) name = `${safeFilePart(row.rollNo)}_${safeFilePart(row.name)}-${row.studentId.slice(0, 6)}.pdf`;
+      usedNames.add(name);
+      entries.push({ name, data: bytes });
+    }
+    if (skipped.length) {
+      entries.push({
+        name: '_skipped.txt',
+        data: Buffer.from(
+          [`Students not included in this ${kind} ZIP for "${exam.title}":`, '',
+           ...skipped.map((s) => `${s.rollNo}  ${s.name}  —  ${s.reason}`), ''].join('\n'),
+          'utf8'
+        ),
+      });
+    }
+    const zip = createZip(entries);
+    logAudit({
+      eventType: 'CERTIFICATES_ZIP_DOWNLOADED', actorId: req.user!.id, actorRole: req.user!.role,
+      targetUserId: null, ...requestMeta(req),
+      metadata: { examId: exam.id, kind, included: eligible.length, skipped: skipped.length },
+    });
+    res.set({
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="${kind}-${examFileStamp(exam)}.zip"`,
+      'X-Included-Count': String(eligible.length),
+      'X-Skipped-Count': String(skipped.length),
+    });
+    res.send(zip);
+  } catch (err) {
+    console.error('ZIP generation error:', err);
+    fail(res, 500, 'ZIP generation failed. Please try again.', 'ZIP_FAILED');
+  }
+}
+
+/** GET /api/exam/:examId/certificates.zip — all certificates, one PDF each. */
+router.get('/:examId/certificates.zip', authenticate, requireTeacher,
+  (req: AuthRequest, res: Response) => { void sendPdfZip(req, res, 'certificates'); });
+
+/** GET /api/exam/:examId/results.zip — all student marksheets, one PDF each. */
+router.get('/:examId/results.zip', authenticate, requireTeacher,
+  (req: AuthRequest, res: Response) => { void sendPdfZip(req, res, 'results'); });
 
 export default router;

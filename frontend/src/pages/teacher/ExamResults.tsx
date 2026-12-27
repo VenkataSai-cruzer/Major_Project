@@ -7,8 +7,11 @@ import {
   Download,
   Eye,
   EyeOff,
+  Award,
+  FileText,
   History,
   RefreshCw,
+  Sparkles,
   Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -31,6 +34,16 @@ interface ResultRow {
   startedAt: string | null;
   endedAt: string | null;
   certificateCode: string | null;
+  percentage: number | null;
+  grade: string | null;
+  result: string;
+  rank: number | null;
+  wrongCount: number;
+  skippedCount: number | null;
+  section: string;
+  classYear: string;
+  certificateEligible: boolean;
+  certificateSkipReason: string | null;
 }
 
 interface ResultsPayload {
@@ -43,6 +56,8 @@ interface ResultsPayload {
     scheduledEndAt: string | null;
     maxMarks: number;
     negativeMarking: number;
+    passPercentage: number;
+    resultsGeneratedAt: string | null;
   };
   summary: {
     assigned: number;
@@ -54,6 +69,13 @@ interface ResultsPayload {
     withViolations: number;
     averageScore: number;
     highestScore: number;
+    appeared: number;
+    passed: number;
+    failed: number;
+    absent: number;
+    passPercentage: number;
+    averagePercentage: number;
+    topper: { name: string; rollNo: string; score: number; percentage: number } | null;
   };
   results: ResultRow[];
 }
@@ -85,6 +107,9 @@ export default function ExamResults() {
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [passPercentage, setPassPercentage] = useState('40');
+  const [downloading, setDownloading] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!examId) return;
@@ -95,6 +120,7 @@ export default function ExamResults() {
         api.get(`/exam/${examId}/audit`),
       ]);
       setData(resultsRes.data);
+      setPassPercentage(String(resultsRes.data.exam.passPercentage ?? 40));
       setEvents(auditRes.data.events);
     } catch (error) {
       const { status, message } = getApiError(error);
@@ -125,9 +151,10 @@ export default function ExamResults() {
     }
   };
 
-  const downloadReport = async (path: string, filename: string) => {
-    if (!examId) return;
+  const downloadReport = async (path: string, filename: string, label = 'Report') => {
+    if (!examId || downloading) return;
     setExporting(true);
+    setDownloading(path);
     try {
       const res = await api.get(`/exam/${examId}/${path}`, { responseType: 'blob' });
       const url = URL.createObjectURL(res.data as Blob);
@@ -136,11 +163,59 @@ export default function ExamResults() {
       link.download = filename;
       link.click();
       URL.revokeObjectURL(url);
-      toast.success('Report downloaded.');
+      const included = res.headers?.['x-included-count'];
+      const skipped = Number(res.headers?.['x-skipped-count'] || 0);
+      toast.success(
+        included
+          ? `${label} downloaded: ${included} included${skipped ? `, ${skipped} skipped (see _skipped.txt in the ZIP)` : ''}.`
+          : `${label} downloaded.`,
+        { duration: skipped ? 7000 : 4000 }
+      );
     } catch (error) {
-      toast.error((await getBlobApiError(error)).message || 'Export failed.');
+      toast.error((await getBlobApiError(error)).message || 'Export failed.', { duration: 7000 });
     } finally {
       setExporting(false);
+      setDownloading(null);
+    }
+  };
+
+  const generateResults = async () => {
+    if (!examId || generating) return;
+    const value = Number(passPercentage);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      toast.error('Pass percentage must be between 0 and 100.');
+      return;
+    }
+    setGenerating(true);
+    try {
+      const res = await api.post(`/exam/${examId}/results/generate`, { passPercentage: value });
+      toast.success(
+        `Results generated: ${res.data.summary.passed} passed, ${res.data.summary.failed} failed, ${res.data.summary.absent} absent.`
+      );
+      await load();
+    } catch (error) {
+      toast.error(getApiError(error).message);
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const downloadCertificate = async (row: ResultRow) => {
+    if (!row.sessionId || downloading) return;
+    setDownloading(`cert-${row.studentId}`);
+    try {
+      const res = await api.get(`/certificate/${row.sessionId}`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data as Blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `certificate-${row.rollNo}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Certificate downloaded for ${row.name}.`);
+    } catch (error) {
+      toast.error((await getBlobApiError(error)).message || 'Certificate download failed.', { duration: 7000 });
+    } finally {
+      setDownloading(null);
     }
   };
 
@@ -164,6 +239,29 @@ export default function ExamResults() {
           >
             {data?.exam.resultsPublished ? <EyeOff size={15} /> : <Eye size={15} />}
             {data?.exam.resultsPublished ? 'Hide from students' : 'Publish results'}
+          </button>
+          <button
+            onClick={() => downloadReport('results/pdf', `results-${examId}.pdf`, 'Results PDF')}
+            disabled={!data || exporting}
+            className="btn-secondary flex items-center gap-2 text-sm py-2 disabled:opacity-40"
+          >
+            <FileText size={15} /> {downloading === 'results/pdf' ? 'Preparing PDF...' : 'Results PDF'}
+          </button>
+          <button
+            onClick={() => downloadReport('certificates.zip', `certificates-${examId}.zip`, 'Certificates ZIP')}
+            disabled={!data || exporting}
+            title={data?.exam.resultsPublished ? 'All certificates for this exam only, one PDF per student' : 'Publish results first'}
+            className="btn-secondary flex items-center gap-2 text-sm py-2 disabled:opacity-40"
+          >
+            <Award size={15} /> {downloading === 'certificates.zip' ? 'Preparing ZIP...' : 'Certificates ZIP'}
+          </button>
+          <button
+            onClick={() => downloadReport('results.zip', `results-${examId}.zip`, 'Results ZIP')}
+            disabled={!data || exporting}
+            title={data?.exam.resultsPublished ? 'All student marksheets for this exam only' : 'Publish results first'}
+            className="btn-secondary flex items-center gap-2 text-sm py-2 disabled:opacity-40"
+          >
+            <Download size={15} /> {downloading === 'results.zip' ? 'Preparing ZIP...' : 'Results ZIP'}
           </button>
           <button
             onClick={exportCsv}
@@ -237,6 +335,33 @@ export default function ExamResults() {
                   {new Date(data.exam.scheduledEndAt).toLocaleString()}
                 </p>
               )}
+              <div className="flex flex-wrap items-end gap-3 mt-4 pt-4 border-t border-white/10">
+                <label className="text-xs text-white/50">
+                  Pass percentage
+                  <span className="flex items-center gap-1 mt-1">
+                    <input
+                      type="number" min={0} max={100} value={passPercentage}
+                      onChange={(e) => setPassPercentage(e.target.value)}
+                      className="w-20 rounded-lg bg-white/5 border border-white/15 px-2 py-1.5 text-sm text-white"
+                      aria-label="Pass percentage"
+                    />
+                    <span className="text-white/40">%</span>
+                  </span>
+                </label>
+                <button
+                  onClick={generateResults}
+                  disabled={generating}
+                  className="btn-primary flex items-center gap-2 text-sm py-2 disabled:opacity-40"
+                >
+                  <Sparkles size={15} /> {generating ? 'Generating...' : 'Generate results'}
+                </button>
+                <p className="text-white/30 text-xs">
+                  {data.exam.resultsGeneratedAt
+                    ? `Last generated ${new Date(data.exam.resultsGeneratedAt).toLocaleString()}. Safe to generate again after any change.`
+                    : 'Computes rank, grade and pass/fail for this exam. Safe to generate again after any change.'}
+                  {!data.exam.resultsPublished && ' Publish results to enable the certificates/results ZIP for this exam.'}
+                </p>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -249,6 +374,8 @@ export default function ExamResults() {
                 { label: 'Disqualified', value: data.summary.disqualified },
                 { label: 'Average score', value: data.summary.averageScore },
                 { label: 'Highest score', value: data.summary.highestScore },
+                { label: 'Passed', value: `${data.summary.passed} (${data.summary.passPercentage}%)` },
+                { label: 'Topper', value: data.summary.topper ? data.summary.topper.name : '—' },
               ].map((stat) => (
                 <div key={stat.label} className="card">
                   <p className="text-white/40 text-xs">{stat.label}</p>
@@ -274,28 +401,30 @@ export default function ExamResults() {
                   <table className="w-full text-sm">
                     <thead className="bg-white/5 text-white/40 text-xs uppercase tracking-wider">
                       <tr>
-                        <th className="text-left px-6 py-3">Candidate</th>
-                        <th className="text-left px-6 py-3">System</th>
-                        <th className="text-left px-6 py-3">State</th>
-                        <th className="text-left px-6 py-3">Score</th>
-                        <th className="text-left px-6 py-3">Answered</th>
-                        <th className="text-left px-6 py-3">Accuracy</th>
-                        <th className="text-left px-6 py-3">Violations</th>
-                        <th className="text-left px-6 py-3">Ended</th>
+                        <th className="text-left px-4 py-3">Rank</th>
+                        <th className="text-left px-4 py-3">Candidate</th>
+                        <th className="text-left px-4 py-3">State</th>
+                        <th className="text-left px-4 py-3">Score</th>
+                        <th className="text-left px-4 py-3">% / Grade</th>
+                        <th className="text-left px-4 py-3">Result</th>
+                        <th className="text-left px-4 py-3">Answered</th>
+                        <th className="text-left px-4 py-3">Violations</th>
+                        <th className="text-left px-4 py-3">Downloads</th>
                       </tr>
                     </thead>
                     <tbody>
                       {data.results.map((row) => (
                         <tr key={row.studentId} className="border-t border-white/5">
-                          <td className="px-6 py-3">
+                          <td className="px-4 py-3 text-white font-semibold">{row.rank ?? '—'}</td>
+                          <td className="px-4 py-3">
                             <p className="text-white font-medium">{row.name}</p>
                             <p className="text-white/40 text-xs">
                               {row.rollNo}
+                              {row.section ? ` · ${row.section}` : ''}
                               {row.department ? ` · ${row.department}` : ''}
                             </p>
                           </td>
-                          <td className="px-6 py-3 text-white/60">{row.systemNo || '—'}</td>
-                          <td className="px-6 py-3">
+                          <td className="px-4 py-3">
                             <span
                               className={`inline-flex items-center px-2 py-0.5 rounded-full border text-xs capitalize ${
                                 STATUS_STYLES[row.sessionStatus] ?? STATUS_STYLES.not_started
@@ -304,20 +433,52 @@ export default function ExamResults() {
                               {statusLabel(row.sessionStatus)}
                             </span>
                           </td>
-                          <td className="px-6 py-3 text-white">
-                            {row.sessionStatus === 'not_started' ? '—' : `${row.score} / ${data.exam.maxMarks}`}
+                          <td className="px-4 py-3 text-white">
+                            {row.percentage === null ? '—' : `${row.score} / ${data.exam.maxMarks}`}
                           </td>
-                          <td className="px-6 py-3 text-white/60">
+                          <td className="px-4 py-3 text-white/70">
+                            {row.percentage === null ? '—' : `${row.percentage}% · ${row.grade}`}
+                          </td>
+                          <td className={`px-4 py-3 font-medium ${
+                            row.result === 'Pass' ? 'text-emerald-400'
+                            : row.result === 'Fail' || row.result === 'Disqualified' ? 'text-red-400'
+                            : 'text-white/50'
+                          }`}>
+                            {row.result}
+                          </td>
+                          <td className="px-4 py-3 text-white/60">
                             {row.answeredCount}
                             {row.answeredCount > 0 ? ` (${row.correctCount} correct)` : ''}
                           </td>
-                          <td className="px-6 py-3 text-white/60">
-                            {row.answeredCount > 0 ? `${row.accuracy}%` : '—'}
-                          </td>
-                          <td className={`px-6 py-3 ${row.violationCount > 0 ? 'text-amber-300' : 'text-white/40'}`}>
+                          <td className={`px-4 py-3 ${row.violationCount > 0 ? 'text-amber-300' : 'text-white/40'}`}>
                             {row.violationCount}
                           </td>
-                          <td className="px-6 py-3 text-white/40 text-xs">{row.endedAt || '—'}</td>
+                          <td className="px-4 py-3">
+                            <span className="flex gap-2">
+                              <button
+                                onClick={() => downloadReport(
+                                  `results/student/${row.studentId}/pdf`,
+                                  `result-${row.rollNo}.pdf`, 'Result PDF')}
+                                disabled={!row.sessionId || downloading !== null}
+                                title={row.sessionId ? 'Download this student result PDF' : 'No attempt yet'}
+                                className="text-xs text-indigo-300 hover:text-indigo-200 disabled:opacity-30 flex items-center gap-1"
+                              >
+                                <FileText size={13} />
+                                {downloading === `results/student/${row.studentId}/pdf` ? '...' : 'Result'}
+                              </button>
+                              <button
+                                onClick={() => downloadCertificate(row)}
+                                disabled={!row.certificateEligible || downloading !== null}
+                                title={row.certificateEligible
+                                  ? 'Download this student certificate'
+                                  : row.certificateSkipReason || 'Not eligible'}
+                                className="text-xs text-amber-300 hover:text-amber-200 disabled:opacity-30 flex items-center gap-1"
+                              >
+                                <Award size={13} />
+                                {downloading === `cert-${row.studentId}` ? '...' : 'Certificate'}
+                              </button>
+                            </span>
+                          </td>
                         </tr>
                       ))}
                     </tbody>

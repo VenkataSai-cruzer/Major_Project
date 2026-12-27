@@ -176,10 +176,26 @@ test('full exam flow end to end', async ({ browser }) => {
   // Result hidden before publish
   await expect(student.getByText('Results are not published yet')).toBeVisible();
 
-  // Teacher publishes from Results page
+  // Teacher generates + publishes from Results page
   await teacher.goto(`/teacher/exam/${examValue}/results`);
+  await teacher.getByRole('button', { name: /Generate results/ }).click();
+  await expect(teacher.getByText(/Last generated/)).toBeVisible();
   await teacher.getByRole('button', { name: 'Publish results' }).click();
   await expect(teacher.getByText(/Published to students/)).toBeVisible();
+
+  // Class results PDF for this exam downloads
+  const resultsPdfPromise = teacher.waitForEvent('download');
+  await teacher.getByRole('button', { name: /Results PDF/ }).click();
+  const resultsPdf = await resultsPdfPromise;
+  expect(resultsPdf.suggestedFilename()).toMatch(/results-.*\.pdf/);
+
+  // Certificates ZIP for this exam only downloads
+  const zipPromise = teacher.waitForEvent('download');
+  await teacher.getByRole('button', { name: /Certificates ZIP/ }).click();
+  const zip = await zipPromise;
+  expect(zip.suggestedFilename()).toMatch(/certificates-.*\.zip/);
+  const zipPath = await zip.path();
+  expect(zipPath).toBeTruthy();
 
   // Student now sees score + certificate, download works
   await student.reload();
@@ -188,6 +204,12 @@ test('full exam flow end to end', async ({ browser }) => {
   await student.getByRole('button', { name: 'Download Certificate' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/certificate-.*\.pdf/);
+
+  // Student result PDF (marksheet) downloads after publish
+  const resultPromise = student.waitForEvent('download');
+  await student.getByRole('button', { name: 'Download Result PDF' }).click();
+  const resultPdf = await resultPromise;
+  expect(resultPdf.suggestedFilename()).toMatch(/result.*\.pdf/);
 
   await adminCtx.close();
   await teacherCtx.close();
