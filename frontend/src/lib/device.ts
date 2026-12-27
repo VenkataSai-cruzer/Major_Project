@@ -141,6 +141,8 @@ export const DEVICE_ACCESS_CODES = [
   'IDENTITY_NOT_APPROVED',
   'SEAT_NOT_ASSIGNED',
   'EXAM_CONSOLE_DEVICE_BLOCKED',
+  // Phase 5 strong lock: exam needs Safe Exam Browser, opened in Chrome.
+  'SEB_REQUIRED',
 ] as const;
 
 export type DeviceAccessCode = (typeof DEVICE_ACCESS_CODES)[number];
@@ -202,6 +204,12 @@ const DEVICE_ACCESS_EXPLANATIONS: Record<DeviceAccessCode, DeviceAccessExplanati
     title: 'This is the server / console computer',
     what: 'No student writes the exam on the server computer. Admin and teacher use this system only.',
     action: 'Go to your assigned student lab PC and sign in there.',
+  },
+  SEB_REQUIRED: {
+    title: 'This exam needs Safe Exam Browser',
+    what: 'Your teacher set this exam to strong lock mode. It cannot be written in Chrome or another browser, so no question will open here.',
+    action:
+      'Wait at your assigned seat. When your teacher presses Launch, the exam window opens by itself in Safe Exam Browser. If it does not open, call the invigilator.',
   },
   EXAM_WORKSTATION_REQUIRED: {
     title: 'Use a laboratory computer',

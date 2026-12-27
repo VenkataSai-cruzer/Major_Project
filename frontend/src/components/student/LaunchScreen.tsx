@@ -1,4 +1,4 @@
-import { BadgeCheck, Clock, FileText, Hourglass, Maximize, Monitor, Play, ShieldCheck } from 'lucide-react';
+import { BadgeCheck, Clock, FileText, Hourglass, Lock, Maximize, Monitor, Play, ShieldCheck } from 'lucide-react';
 import StudentAvatar from '../ui/StudentAvatar';
 import { formatDuration, type LaunchState } from '../../lib/launch';
 
@@ -18,6 +18,8 @@ interface Props {
  */
 export default function LaunchScreen({ state, fullscreen, starting, onEnterFullscreen, onStart }: Props) {
   const { student, exam } = state;
+  // Phase 5 strong lock: SEB exam opened in Chrome — clear screen, no Start.
+  const sebBlocked = !!state.sebRequired && !state.sebVerified && !state.sebFallbackAllowed;
   return (
     <div className="fixed inset-0 z-40 overflow-y-auto bg-slate-100 p-4" role="dialog" aria-label="Exam launch screen">
       <div className="mx-auto my-6 w-full max-w-2xl rounded-3xl bg-white p-6 shadow-xl sm:p-8">
@@ -93,13 +95,25 @@ export default function LaunchScreen({ state, fullscreen, starting, onEnterFulls
           </p>
         </div>
 
-        {!fullscreen && (
-          <button onClick={onEnterFullscreen} className="exam-btn mt-6 w-full text-base">
-            <Maximize size={17} /> Click to enter exam window
-          </button>
-        )}
+        {sebBlocked ? (
+          <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-center" role="alert">
+            <p className="flex items-center justify-center gap-2 font-semibold text-amber-900">
+              <Lock size={17} /> This exam needs Safe Exam Browser
+            </p>
+            <p className="mt-1 text-sm text-amber-800">
+              It cannot be written in Chrome. Wait at your seat — when your teacher presses
+              Launch, the exam window opens by itself. If it does not open, call the invigilator.
+            </p>
+          </div>
+        ) : (
+          <>
+            {!fullscreen && (
+              <button onClick={onEnterFullscreen} className="exam-btn mt-6 w-full text-base">
+                <Maximize size={17} /> Click to enter exam window
+              </button>
+            )}
 
-        {state.started ? (
+            {state.started ? (
           <button
             onClick={onStart}
             disabled={starting || !state.canStart}
@@ -123,6 +137,8 @@ export default function LaunchScreen({ state, fullscreen, starting, onEnterFulls
               Stay on this screen. The Start button will appear here automatically.
             </p>
           </div>
+            )}
+          </>
         )}
       </div>
     </div>

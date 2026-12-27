@@ -302,9 +302,8 @@ never trusted:
   update; nothing is installed on student PCs.
 - **Honest limit.** A browser-stored credential is copyable by a determined
   student with devtools. Binding + one-window + audit + rotation contain it.
-  The Lab Agent (below) removes the long-lived key from the browser;
-  Safe Exam Browser remains a Phase 5 addition. Do not claim browser
-  enrollment alone is copy-proof.
+  The Lab Agent (below) removes the long-lived key from the browser.
+  Do not claim browser enrollment alone is copy-proof.
 
 ### Lab Agent (migration 023)
 
@@ -341,6 +340,24 @@ never trusted:
 - Restrict access to the SQLite file and `backend/uploads/` to the service account.
 - Source PDFs under `/uploads` are staff-only (teacher/admin). Student and anonymous
   requests receive 401/403.
+
+
+### Strong lock: Safe Exam Browser (Phase 5, migration 026)
+
+- Per-exam lock mode: `browser` (Chrome kiosk via agent) or `seb`. SEB exams
+  require valid SEB Config Key proof (`SHA256(URL + ConfigKey)`, header or
+  SEB JS API) on session start, question fetch, answer submit and socket
+  join; Chrome/direct API gets `SEB_REQUIRED` and no question. Optional
+  pinned Browser Exam Key adds the RequestHash check.
+- Server generates the .seb config (hashed teacher quit password, URL
+  filter to lab server, no toolbar/taskbar/reload); Config Keys are stored
+  server-side only and cleared on quit-password rotation.
+- Agent launches SEB with a fresh server config; missing SEB is a named,
+  acked error. Browser fallback only on explicit teacher opt-in, named in
+  the launch panel — never a silent downgrade.
+- Honest limit: SEB cannot stop phone photos/second devices; invigilation
+  still required. Real Windows pilot required before graded use.
+  Guide: `docs/STRONG-LOCK-SEB.md`.
 
 ### Development exceptions
 

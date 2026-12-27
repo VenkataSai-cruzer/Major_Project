@@ -128,6 +128,8 @@ dies on the server too. A revoked PC's agent stops by itself.
 - Launch URL is built by the agent from its enrolled server address; the
   server cannot make the agent open any other site or program.
 - Revoking the PC in Admin stops the agent and kills its credential.
-- The agent does not stop a student using a phone camera, and Windows
-  keys like Alt+Tab are detected and alerted, not physically blocked.
-  For the strongest lockdown, combine with Safe Exam Browser (Phase 5).
+- The agent does not stop a student using a phone camera. In browser lock
+  mode, Windows keys like Alt+Tab are detected and alerted, not physically
+  blocked. For the strongest lockdown, use Safe Exam Browser lock mode
+  (Phase 5): the agent launches SEB and the server verifies it.
+  Guide: `docs/STRONG-LOCK-SEB.md`.

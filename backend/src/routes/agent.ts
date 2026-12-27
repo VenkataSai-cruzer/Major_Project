@@ -5,6 +5,9 @@ import { extractClientIp } from '../utils/network';
 import { logAudit, requestMeta } from '../services/audit';
 import { DEVICE_ID_HEADER } from '../services/deviceIdentity';
 import { DeviceError } from '../infrastructure/services/devices';
+import db from '../db/database';
+import crypto from 'crypto';
+import { generateSebConfig } from '../services/seb';
 import {
   AGENT_CREDENTIAL_HEADER,
   ackAgentCommand,
@@ -142,6 +145,76 @@ router.get('/agent/package', requireAgent, (_req: AgentRequest, res: Response): 
     return;
   }
   res.json(pkg);
+});
+
+
+/**
+ * GET /agent/seb-config?examId=&handoffCode= — Lab Agent fetches a fresh
+ * per-PC .seb config at launch (config updates reach all PCs automatically,
+ * nobody revisits them). The start URL carries the same one-time handoff the
+ * launch command issued, so SEB proves the PC exactly like Chrome mode.
+ * The handoff must belong to this agent's PC and still be unused/unexpired.
+ */
+router.get('/agent/seb-config', requireAgent, (req: AgentRequest, res: Response): void => {
+  const examId = typeof req.query.examId === 'string' ? req.query.examId : '';
+  const handoffCode = typeof req.query.handoffCode === 'string' ? req.query.handoffCode : '';
+  const originRaw = typeof req.query.origin === 'string' ? req.query.origin : '';
+  let origin: string;
+  try {
+    const parsed = new URL(originRaw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocol');
+    origin = parsed.origin;
+  } catch {
+    res.status(400).json({ error: 'Agent server origin is not valid.', code: 'VALIDATION_ERROR' });
+    return;
+  }
+  const exam = db.prepare('SELECT id, lockMode FROM exams WHERE id = ?').get(examId) as
+    | { id: string; lockMode?: string }
+    | undefined;
+  if (!exam) {
+    res.status(404).json({ error: 'Exam not found.', code: 'NOT_FOUND' });
+    return;
+  }
+  if (exam.lockMode !== 'seb') {
+    res.status(409).json({
+      error: 'This exam is not in Safe Exam Browser lock mode.',
+      code: 'SEB_NOT_REQUIRED',
+    });
+    return;
+  }
+  const codeHash = crypto.createHash('sha256').update(handoffCode).digest('hex');
+  const handoff = db
+    .prepare('SELECT * FROM device_handoffs WHERE codeHash = ?')
+    .get(codeHash) as any;
+  if (
+    !handoff ||
+    handoff.deviceDbId !== req.agentDevice!.id ||
+    handoff.examId !== examId ||
+    handoff.usedAt ||
+    Number(handoff.expiresAt) < Date.now()
+  ) {
+    res.status(403).json({
+      error: 'Launch link is not valid for this PC. Ask your teacher to launch again.',
+      code: 'HANDOFF_INVALID',
+    });
+    return;
+  }
+  const startUrl = `${origin}/student?examId=${encodeURIComponent(examId)}#agent-handoff=${encodeURIComponent(handoffCode)}`;
+  const generated = generateSebConfig({ origin, examId, startUrl });
+  logAudit({
+    eventType: 'EXAM_CONTROL',
+    actorId: null,
+    actorRole: 'system',
+    targetUserId: null,
+    ...requestMeta(req),
+    metadata: {
+      action: 'seb_config_fetched_by_agent',
+      deviceId: req.agentDevice!.deviceId,
+      examId,
+    },
+  });
+  res.setHeader('Content-Type', 'application/x-seb');
+  res.send(generated.plist);
 });
 
 router.post('/device-handoff', async (req: Request, res: Response): Promise<void> => {

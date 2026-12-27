@@ -1,6 +1,7 @@
 import { io, Socket } from 'socket.io-client';
 import { refreshSession } from './api';
 import { deviceHeaders, getEnrolledDevice } from './device';
+import { sebSocketAuth } from './seb';
 
 let socket: Socket | null = null;
 let refreshing = false;
@@ -28,11 +29,13 @@ export function getSocket(): Socket {
       extraHeaders: deviceHeaders(),
       auth: (callback) => {
         const device = getEnrolledDevice();
-        callback(
-          device
+        callback({
+          ...(device
             ? { deviceId: device.deviceId, deviceCredential: device.credential }
-            : {}
-        );
+            : {}),
+          // Phase 5: SEB proof for SEB-required exams ({} in Chrome).
+          ...sebSocketAuth(),
+        });
       },
     });
 

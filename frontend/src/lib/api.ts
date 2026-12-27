@@ -1,5 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { deviceHeaders } from './device';
+import { sebHeaders } from './seb';
 
 const api = axios.create({
   baseURL: '/api',
@@ -62,6 +63,10 @@ function redirectToLogin(): void {
 // or re-enrolling this PC takes effect without a reload.
 api.interceptors.request.use((config) => {
   for (const [name, value] of Object.entries(deviceHeaders())) {
+    config.headers.set(name, value);
+  }
+  // Phase 5: SEB JS-API proof (empty in Chrome; SEB exams then refuse clearly).
+  for (const [name, value] of Object.entries(sebHeaders())) {
     config.headers.set(name, value);
   }
   return config;

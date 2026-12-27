@@ -76,6 +76,25 @@ describe('LaunchScreen', () => {
     expect(onStart).toHaveBeenCalledTimes(1);
   });
 
+  it('SEB exam opened in Chrome: clear SEB screen, no Start button', () => {
+    render(
+      <LaunchScreen
+        state={{
+          ...base, started: true, canStart: false,
+          lockMode: 'seb', sebRequired: true, sebVerified: false, sebFallbackAllowed: false,
+        }}
+        fullscreen={false}
+        onEnterFullscreen={vi.fn()}
+        starting={false}
+        onStart={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/This exam needs Safe Exam Browser/)).toBeTruthy();
+    expect(screen.getByText(/cannot be written in Chrome/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Start Exam/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Click to enter exam window/ })).toBeNull();
+  });
+
   it('fullscreen rejection fallback button is visible and clickable', () => {
     const onEnter = vi.fn();
     render(

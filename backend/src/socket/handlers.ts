@@ -35,6 +35,12 @@ import {
   updatePresenceExam,
 } from '../services/launch';
 import { queueCloseForExam, queueLaunchForExam } from '../services/agent';
+import {
+  SEB_REQUIRED_MESSAGE,
+  sebGateForExam,
+  sebProofFromHeaders,
+  type SebProof,
+} from '../services/seb';
 import { triggerBackup } from '../services/backup';
 import { isEligibleStudent } from '../services/examGuard';
 import {
@@ -77,6 +83,43 @@ function forbid(socket: { emit: (event: string, payload: unknown) => void }, cod
 function handshakeUserAgent(socket: Socket): string | null {
   const value = socket.handshake.headers['user-agent'];
   return typeof value === 'string' ? value.slice(0, 300) : null;
+}
+
+/**
+ * Phase 5 SEB proof captured at handshake: SEB adds Config Key headers to
+ * HTTP requests (polling handshake), and the student app forwards the SEB
+ * JavaScript API proof in handshake auth (websocket cannot set headers).
+ * Verified per exam at join/answer time against that exam's accepted keys.
+ */
+function handshakeSebProof(socket: Socket): SebProof {
+  const headers = socket.handshake.headers as Record<string, string | string[] | undefined>;
+  const host = typeof headers.host === 'string' ? headers.host : null;
+  const requestUrl = host ? `http://${host}${socket.handshake.url || '/'}` : null;
+  const proof = sebProofFromHeaders(headers, requestUrl);
+  const auth = (socket.handshake.auth || {}) as Record<string, unknown>;
+  if (!proof.pageUrl && typeof auth.sebPageUrl === 'string') proof.pageUrl = auth.sebPageUrl;
+  if (!proof.pageConfigKeyHash && typeof auth.sebConfigKeyHash === 'string') {
+    proof.pageConfigKeyHash = auth.sebConfigKeyHash;
+  }
+  return proof;
+}
+
+function sebSocketBlocked(socket: Socket, examId: string): boolean {
+  const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(examId) as any;
+  if (!exam) return false;
+  const gate = sebGateForExam(exam, handshakeSebProof(socket));
+  if (gate.allowed) return false;
+  logAudit({
+    eventType: 'DEVICE_AUTH_FAILED',
+    actorId: socketUser(socket).id,
+    actorRole: 'student',
+    targetUserId: null,
+    ip: normalizeIp(socket.handshake.address || '') || null,
+    userAgent: handshakeUserAgent(socket),
+    metadata: { examId, action: 'seb_required_blocked', channel: 'socket' },
+  });
+  socket.emit('session:error', { code: 'SEB_REQUIRED', message: SEB_REQUIRED_MESSAGE });
+  return true;
 }
 
 /**
@@ -542,7 +585,8 @@ export function setupSocketHandlers(io: Server): void {
           forbid(socket);
           return;
         }
-        const joinExam = db.prepare('SELECT launchedAt, startedAt FROM exams WHERE id = ?').get(session.examId) as any;
+        const joinExam = db.prepare('SELECT * FROM exams WHERE id = ?').get(session.examId) as any;
+        if (sebSocketBlocked(socket, session.examId)) return;
         if (joinExam && isLaunchedNotStarted(joinExam)) {
           // Launched screen only: no question is served before teacher Start.
           socket.emit('session:error', { code: 'EXAM_NOT_STARTED' });
@@ -711,6 +755,10 @@ export function setupSocketHandlers(io: Server): void {
 
         const session = db.prepare('SELECT * FROM exam_sessions WHERE id=?').get(sdata.sessionId) as any;
         if (!session || session.status !== 'active') return;
+        if (sebSocketBlocked(socket, session.examId)) {
+          socket.emit('answer:error', { code: 'SEB_REQUIRED' });
+          return;
+        }
         if (examControlState(session.examId) !== 'running') return;
         const exam = db.prepare('SELECT * FROM exams WHERE id=?').get(session.examId) as any;
         if (!exam) return;
@@ -807,6 +855,10 @@ export function setupSocketHandlers(io: Server): void {
 
         const session = db.prepare('SELECT * FROM exam_sessions WHERE id=?').get(sdata.sessionId) as any;
         if (!session || session.status !== 'active') return;
+        if (sebSocketBlocked(socket, session.examId)) {
+          socket.emit('answer:error', { code: 'SEB_REQUIRED' });
+          return;
+        }
 
         const control = examControlState(session.examId);
         if (control !== 'running') {
@@ -914,6 +966,10 @@ export function setupSocketHandlers(io: Server): void {
         if (!guardStudentNetwork(socket, SOCKET_EVENTS.HEARTBEAT)) return;
         const session = db.prepare('SELECT * FROM exam_sessions WHERE id=?').get(sdata.sessionId) as any;
         if (!session || session.status !== 'active') return;
+        if (sebSocketBlocked(socket, session.examId)) {
+          socket.emit('answer:error', { code: 'SEB_REQUIRED' });
+          return;
+        }
 
         refreshLease(session.id, socket.data.authSessionId as string, socket.id);
         // A heartbeat cannot create time: it only reports the server deadline.

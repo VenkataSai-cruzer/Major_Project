@@ -4,6 +4,7 @@ import { authenticate, requireTeacher, AuthRequest } from '../middleware/auth';
 import { logAudit, requestMeta } from '../services/audit';
 import { canManageExam } from '../services/examAccess';
 import { normalizeNegativeMarking } from '../services/scoring';
+import { normalizeLockMode } from '../services/seb';
 import {
   ExamSettingsError,
   examWindowState,
@@ -29,13 +30,15 @@ interface ExamSettingsRow {
   scheduledEndAt: string | null;
   negativeMarking: number;
   revealAnswers: number;
+  lockMode: string;
+  sebFallbackAllowed: number;
 }
 
 function readExam(examId: string): ExamSettingsRow | undefined {
   return db
     .prepare(
       `SELECT id, createdBy, assignedTeacherId, status, instructions, scheduledStartAt, scheduledEndAt,
-              negativeMarking, revealAnswers
+              negativeMarking, revealAnswers, lockMode, sebFallbackAllowed
          FROM exams WHERE id = ?`
     )
     .get(examId) as ExamSettingsRow | undefined;
@@ -80,12 +83,27 @@ router.patch(
       const revealAnswers =
         body.revealAnswers === undefined ? Number(exam.revealAnswers) || 0 : body.revealAnswers ? 1 : 0;
 
+      // Phase 5 strong lock: 'browser' (Chrome kiosk) or 'seb' (Safe Exam
+      // Browser required, server-verified). Fallback is explicit opt-in.
+      if (body.lockMode !== undefined && body.lockMode !== 'browser' && body.lockMode !== 'seb') {
+        res.status(400).json({ error: 'Lock mode must be browser or seb.', code: 'VALIDATION_ERROR' });
+        return;
+      }
+      const lockMode = body.lockMode === undefined ? normalizeLockMode(exam.lockMode) : body.lockMode;
+      const sebFallbackAllowed =
+        lockMode === 'seb' &&
+        (body.sebFallbackAllowed === undefined
+          ? !!exam.sebFallbackAllowed
+          : !!body.sebFallbackAllowed)
+          ? 1
+          : 0;
+
       db.prepare(
         `UPDATE exams
             SET instructions = ?, scheduledStartAt = ?, scheduledEndAt = ?, negativeMarking = ?,
-                revealAnswers = ?
+                revealAnswers = ?, lockMode = ?, sebFallbackAllowed = ?
           WHERE id = ?`
-      ).run(instructions, scheduledStartAt, scheduledEndAt, negativeMarking, revealAnswers, exam.id);
+      ).run(instructions, scheduledStartAt, scheduledEndAt, negativeMarking, revealAnswers, lockMode, sebFallbackAllowed, exam.id);
 
       logAudit({
         eventType: 'EXAM_UPDATED',
@@ -100,6 +118,8 @@ router.patch(
           instructionsLength: instructions.length,
           negativeMarking,
           revealAnswers: !!revealAnswers,
+          lockMode,
+          sebFallbackAllowed: !!sebFallbackAllowed,
         },
       });
 

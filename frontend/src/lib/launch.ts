@@ -9,6 +9,10 @@ export interface LaunchState {
   identityApproved: boolean;
   seatAssigned: boolean;
   onAssignedPc: boolean | null;
+  lockMode?: 'browser' | 'seb';
+  sebRequired?: boolean;
+  sebVerified?: boolean;
+  sebFallbackAllowed?: boolean;
   student: {
     name: string;
     rollNo: string;
@@ -45,6 +49,8 @@ export interface LaunchStatusRow {
   agentVersion?: string | null;
   agentCommandStatus?: string | null;
   agentCommandDetail?: string | null;
+  sebInstalled?: boolean | null;
+  sebVersion?: string | null;
 }
 
 export interface LaunchStatus {
@@ -56,6 +62,10 @@ export interface LaunchStatus {
   launchedCount: number;
   waitingCount: number;
   offlineCount: number;
+  lockMode?: 'browser' | 'seb';
+  sebFallbackAllowed?: boolean;
+  sebReadyCount?: number;
+  sebMissingCount?: number;
   rows: LaunchStatusRow[];
 }
 
@@ -81,4 +91,13 @@ export function agentRowLabel(row: LaunchStatusRow): string {
   }
   if (row.agentOnline) return `Agent online${row.agentVersion ? ` v${row.agentVersion}` : ''}`;
   return 'Agent offline';
+}
+
+/** Safe Exam Browser state for one PC, in teacher words. */
+export function sebRowLabel(row: LaunchStatusRow): string {
+  if (row.sebInstalled === true) {
+    return `SEB ready${row.sebVersion ? ` v${row.sebVersion}` : ''}`;
+  }
+  if (row.sebInstalled === false) return 'SEB missing on this PC';
+  return 'SEB status unknown (agent has not reported)';
 }

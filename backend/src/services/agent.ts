@@ -42,6 +42,8 @@ export interface AgentDeviceRow extends DeviceRow {
   agentVersion: string | null;
   agentLastSeenAt: string | null;
   agentState: string | null;
+  sebInstalled?: number | null;
+  sebVersion?: string | null;
 }
 
 function deviceByDeviceId(deviceId: string): AgentDeviceRow | undefined {
@@ -126,18 +128,26 @@ export async function authenticateAgent(
 
 export function agentHeartbeat(
   deviceDbId: string,
-  input: { agentVersion?: unknown; state?: unknown },
+  input: { agentVersion?: unknown; state?: unknown; sebInstalled?: unknown; sebVersion?: unknown },
   ip: string | null
 ): void {
   const version = typeof input.agentVersion === 'string' ? input.agentVersion.slice(0, 32) : null;
   const state = input.state === 'exam_open' ? 'exam_open' : 'idle';
+  // Phase 5: agent reports Safe Exam Browser presence so the teacher launch
+  // panel shows SEB ready/missing per PC before exam day surprises.
+  const sebInstalled =
+    input.sebInstalled === true ? 1 : input.sebInstalled === false ? 0 : null;
+  const sebVersion =
+    typeof input.sebVersion === 'string' && input.sebVersion ? input.sebVersion.slice(0, 32) : null;
   db.prepare(
     `UPDATE lab_devices
         SET agentLastSeenAt = datetime('now'), agentState = ?,
             agentVersion = COALESCE(?, agentVersion), lastIp = COALESCE(?, lastIp),
+            sebInstalled = COALESCE(?, sebInstalled),
+            sebVersion = COALESCE(?, sebVersion),
             updatedAt = datetime('now')
       WHERE id = ?`
-  ).run(state, version, ip ? ip.slice(0, 64) : null, deviceDbId);
+  ).run(state, version, ip ? ip.slice(0, 64) : null, sebInstalled, sebVersion, deviceDbId);
 }
 
 export function isAgentOnline(row: { agentLastSeenAt?: string | null; agentCredentialHash?: string | null }): boolean {
@@ -203,10 +213,23 @@ export function agentDevicesForExam(examId: string): AgentDeviceRow[] {
  * exams. Returns how many PCs were queued.
  */
 export function queueLaunchForExam(examId: string): number {
+  // Phase 5: launch mode travels with the command. 'seb' = agent launches
+  // Safe Exam Browser with a fresh server config; browser fallback only when
+  // the teacher explicitly allowed it for this exam (never silent).
+  const exam = db
+    .prepare('SELECT lockMode, sebFallbackAllowed FROM exams WHERE id = ?')
+    .get(examId) as { lockMode?: string; sebFallbackAllowed?: number } | undefined;
+  const mode = exam?.lockMode === 'seb' ? 'seb' : 'browser';
+  const sebFallbackAllowed = mode === 'seb' && !!exam?.sebFallbackAllowed;
   let queued = 0;
   for (const device of agentDevicesForExam(examId)) {
     const handoffCode = createDeviceHandoff(device.id, examId);
-    queueAgentCommand(device.id, 'launch', examId, { examId, handoffCode });
+    queueAgentCommand(device.id, 'launch', examId, {
+      examId,
+      handoffCode,
+      mode,
+      sebFallbackAllowed,
+    });
     queued += 1;
   }
   return queued;
