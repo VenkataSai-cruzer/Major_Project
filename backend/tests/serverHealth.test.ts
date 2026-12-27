@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../src/app';
-import { loginAgent, seedExam, seedQuestion, seedSession, seedUser } from './helpers';
+import { db, loginAgent, seedExam, seedQuestion, seedSession, seedUser } from './helpers';
 import {
   defaultServerHealthProbes,
   readServerHealth,
@@ -213,12 +213,16 @@ describe('Central server health monitoring', () => {
     const examId = seedExam(teacher.id, 'active');
     seedQuestion(examId);
     const student = await seedUser();
+    db.prepare('UPDATE exams SET assignedTeacherId = ? WHERE id = ?').run(teacher.id, examId);
+    db.prepare(
+      'INSERT INTO exam_candidate_eligibilities (id, examId, studentId, assignedBy) VALUES (?, ?, ?, ?)'
+    ).run(crypto.randomUUID(), examId, student.id, teacher.id);
     seedSession(student.id, examId);
     const studentLogin = await loginAgent(app, student.rollNo, student.password);
 
     const exam = await studentLogin.agent.get(`/api/exam/${examId}`);
     assert.equal(exam.status, 200);
-    assert.ok(Array.isArray(exam.body.questions));
+    assert.deepEqual(exam.body.questions, []);
   });
 
   it('never exposes monitoring APIs to staff or students even after a failure', async () => {

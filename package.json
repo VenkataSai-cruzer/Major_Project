@@ -11,7 +11,11 @@
     "dev": "concurrently \"npm run dev --workspace=backend\" \"npm run dev --workspace=frontend\"",
     "install:all": "npm install && npm install --workspace=backend && npm install --workspace=frontend",
     "build": "npm run build --workspace=backend && npm run build --workspace=frontend",
-    "start:lab": "npm run build && npm start --workspace=backend"
+    "start:lab": "npm run build && npm start --workspace=backend",
+    "test": "npm run test --workspace=backend",
+    "typecheck": "npm run typecheck --workspace=backend && npx tsc --noEmit -p frontend/tsconfig.json",
+    "test:all": "npm run typecheck && npm test && npm run test:frontend && npm run build",
+    "test:frontend": "npm run test --workspace=frontend"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

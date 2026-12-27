@@ -2,6 +2,7 @@ import './setup';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
+import { v4 as uuid } from 'uuid';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config/env';
 import { db, loginAgent, seedExam, seedQuestion, seedSession, seedUser } from './helpers';
@@ -245,12 +246,16 @@ describe('CCTV and NVR inventory', () => {
     const examId = seedExam(teacher.id, 'active');
     seedQuestion(examId);
     const student = await seedUser();
+    db.prepare('UPDATE exams SET assignedTeacherId = ? WHERE id = ?').run(teacher.id, examId);
+    db.prepare(
+      'INSERT INTO exam_candidate_eligibilities (id, examId, studentId, assignedBy) VALUES (?, ?, ?, ?)'
+    ).run(uuid(), examId, student.id, teacher.id);
     seedSession(student.id, examId);
     const studentLogin = await loginAgent(app, student.rollNo, student.password);
 
     const exam = await studentLogin.agent.get(`/api/exam/${examId}`);
     assert.equal(exam.status, 200);
-    assert.ok(Array.isArray(exam.body.questions));
+    assert.deepEqual(exam.body.questions, [], 'students never receive the question bank');
   });
 
   it('refuses the mock CCTV monitoring adapter in production', () => {

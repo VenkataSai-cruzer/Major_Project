@@ -480,6 +480,36 @@ const examNegativeMarking = (db: Database.Database): void => {
   `);
 };
 
+/**
+ * Phase 1 exam security state. Additive only:
+ * - currentQuestionId: the one question the server served to this session.
+ * - leaseAuthSessionId/leaseSocketId/leaseExpiresAt: single-window lease.
+ * - controlState/controlPausedAt: teacher pause/stop persisted on the server.
+ * Existing rows keep working: null served question / lease are claimed on the
+ * next start/join, and controlState defaults to 'running'.
+ */
+const examSecurityPhase1 = (db: Database.Database): void => {
+  const addColumn = (sql: string): void => {
+    try {
+      db.exec(sql);
+    } catch {
+      // Column already exists.
+    }
+  };
+
+  addColumn('ALTER TABLE exam_sessions ADD COLUMN currentQuestionId TEXT');
+  addColumn('ALTER TABLE exam_sessions ADD COLUMN leaseAuthSessionId TEXT');
+  addColumn('ALTER TABLE exam_sessions ADD COLUMN leaseSocketId TEXT');
+  addColumn('ALTER TABLE exam_sessions ADD COLUMN leaseExpiresAt INTEGER');
+  addColumn("ALTER TABLE exams ADD COLUMN controlState TEXT NOT NULL DEFAULT 'running'");
+  addColumn('ALTER TABLE exams ADD COLUMN controlPausedAt TEXT');
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_exam_sessions_lease
+      ON exam_sessions(examId, studentId, leaseExpiresAt);
+  `);
+};
+
 const MIGRATIONS: Migration[] = [
   { id: '001', name: 'baseline_schema', up: baseline },
   { id: '002', name: 'identity_roles_and_account_status', up: usersIdentityRoles },
@@ -495,6 +525,7 @@ const MIGRATIONS: Migration[] = [
   { id: '012', name: 'exam_server_authoritative_deadline', up: examServerDeadline },
   { id: '013', name: 'exam_schedule_instructions_results', up: examSchedulingAndInstructions },
   { id: '014', name: 'exam_negative_marking', up: examNegativeMarking },
+  { id: '015', name: 'exam_security_phase1', up: examSecurityPhase1 },
 ];
 
 export function runMigrations(db: Database.Database): void {

@@ -3,7 +3,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../src/app';
-import { loginAgent, seedExam, seedQuestion, seedSession, seedUser } from './helpers';
+import { v4 as uuid } from 'uuid';
+import { db, loginAgent, seedExam, seedQuestion, seedSession, seedUser } from './helpers';
 
 const app = createApp();
 
@@ -88,10 +89,20 @@ describe('Role-based authorization', () => {
     assert.equal(typeof teacherView.body.questions[0].correctOption, 'number');
 
     const studentLogin = await loginAgent(app, student.rollNo);
+    // Not assigned: no exam metadata and no question bank at all.
+    const unassignedView = await studentLogin.agent.get(`/api/exam/${examId}`);
+    assert.equal(unassignedView.status, 403);
+    assert.equal(unassignedView.body.code, 'EXAM_UNASSIGNED');
+
+    db.prepare('UPDATE exams SET assignedTeacherId = ? WHERE id = ?').run(teacher.id, examId);
+    db.prepare(
+      'INSERT INTO exam_candidate_eligibilities (id, examId, studentId, assignedBy) VALUES (?, ?, ?, ?)'
+    ).run(uuid(), examId, student.id, teacher.id);
     const studentView = await studentLogin.agent.get(`/api/exam/${examId}`);
     assert.equal(studentView.status, 200);
-    assert.equal(studentView.body.questions[0].correctOption, undefined);
-    assert.equal(studentView.body.questions[0].explanation, undefined);
+    // Assigned students get metadata only — never the bank or the answer key.
+    assert.deepEqual(studentView.body.questions, []);
+    assert.equal(JSON.stringify(studentView.body).includes('correctOption'), false);
   });
 
   it('blocks student from starting exam without explicit assignment', async () => {

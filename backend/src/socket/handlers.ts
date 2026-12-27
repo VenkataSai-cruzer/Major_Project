@@ -4,9 +4,19 @@ import db from '../db/database';
 import { ACCESS_COOKIE, readCookie, verifyAccessToken } from '../services/tokens';
 import { SOCKET_EVENTS, VIOLATION_TYPES } from '../lib/socketEvents';
 import { getNextQuestion } from '../services/adaptiveEngine';
+import {
+  claimLease,
+  ensureServedQuestion,
+  refreshLease,
+  examControlState,
+  setServedQuestion,
+  shortenLeaseOnDisconnect,
+} from '../services/examGuard';
 import { logAudit } from '../services/audit';
 import { expireSessionIfNeeded } from '../services/examTiming';
 import { applyScoreDelta, pointsForAnswer } from '../services/scoring';
+import { canManageExam } from '../services/examAccess';
+import { parseTimestamp } from '../services/examTiming';
 import { isExamNetworkAllowed } from '../middleware/examNetwork';
 import { isLabWorkstationHeaders } from '../middleware/labWorkstation';
 import { normalizeIp } from '../utils/cidr';
@@ -29,6 +39,7 @@ interface SocketUser {
 interface ConnectedStudent {
   userId: string;
   sessionId: string;
+  examId: string;
   systemNo: number;
   name: string;
   rollNo: string;
@@ -178,6 +189,7 @@ export function setupSocketHandlers(io: Server): void {
       return;
     }
 
+    socket.data.authSessionId = payload.sid;
     socket.data.user = {
       id: row.id,
       role: row.role,
@@ -271,59 +283,88 @@ export function setupSocketHandlers(io: Server): void {
           return;
         }
 
-        // Enforce teacher assignment: only assigned teachers and administrators
-        // can control an examination.
-        const exam = db.prepare('SELECT id, status, assignedTeacherId FROM exams WHERE id = ?').get(examId) as
-          | { id: string; status: string; assignedTeacherId: string | null }
-          | undefined;
+        // Every control action: only the assigned/creating teacher or admin.
+        const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(examId) as any;
         if (!exam) {
           socket.emit('control:error', { code: 'EXAM_NOT_FOUND' });
           return;
         }
-
-        // If the exam has an assignedTeacherId, verify the connecting teacher matches.
-        // Admin bypasses this check.
-        if (exam.assignedTeacherId && user.role !== 'admin') {
-          const assignedTeacher = db.prepare('SELECT role FROM users WHERE id = ?').get(exam.assignedTeacherId) as { role: string } | undefined;
-          if (!assignedTeacher || assignedTeacher.role !== 'teacher') {
-            socket.emit('control:error', { code: 'TEACHER_NOT_ASSIGNED' });
-            return;
-          }
-        }
-
-        const isTeacherOrAdmin = user.role === 'teacher' || user.role === 'admin';
-        if (!isTeacherOrAdmin) {
-          forbid(socket);
+        if (!canManageExam(user as any, exam)) {
+          socket.emit('control:error', { code: 'TEACHER_NOT_ASSIGNED' });
           return;
         }
 
-        if (action === 'start') {
-          // Only the assigned teacher or admin may start the exam.
-          if (exam.assignedTeacherId && user.role !== 'admin' && user.id !== exam.assignedTeacherId) {
-            socket.emit('control:error', { code: 'TEACHER_NOT_ASSIGNED' });
-            return;
+        const emitToExamStudents = (event: string, payload: unknown) => {
+          for (const [sid, connected] of connectedStudents.entries()) {
+            if (connected.examId === examId) io.to(sid).emit(event, payload);
           }
-          db.prepare("UPDATE exams SET status='active' WHERE id=?").run(examId);
+        };
+
+        if (action === 'start') {
+          db.prepare(
+            "UPDATE exams SET status='active', controlState='running', controlPausedAt=NULL WHERE id=?"
+          ).run(examId);
           io.to('students').emit(SOCKET_EVENTS.EXAM_START, { examId });
           console.log(`▶️  Exam ${examId} started`);
         } else if (action === 'pause') {
-          io.to('students').emit(SOCKET_EVENTS.EXAM_PAUSE, {});
+          // Persisted on the server: answers are rejected and the clock is
+          // frozen until resume, even for students who reconnect.
+          if (exam.controlState !== 'paused') {
+            db.prepare(
+              "UPDATE exams SET controlState='paused', controlPausedAt=? WHERE id=?"
+            ).run(new Date().toISOString(), examId);
+          }
+          emitToExamStudents(SOCKET_EVENTS.EXAM_PAUSE, { examId });
         } else if (action === 'resume') {
-          io.to('students').emit(SOCKET_EVENTS.EXAM_RESUME, {});
+          if (exam.controlState === 'paused') {
+            const pausedAt = parseTimestamp(exam.controlPausedAt) ?? Date.now();
+            const shiftMs = Math.max(0, Date.now() - pausedAt);
+            const windowEnd = parseTimestamp(exam.scheduledEndAt);
+            const sessions = db
+              .prepare(
+                "SELECT id, deadlineAt FROM exam_sessions WHERE examId = ? AND status IN ('active','under_review')"
+              )
+              .all(examId) as Array<{ id: string; deadlineAt: string | null }>;
+            for (const row of sessions) {
+              const deadline = parseTimestamp(row.deadlineAt);
+              if (deadline === null) continue;
+              // Pause time is given back, but never past the published window end.
+              const shifted = windowEnd !== null
+                ? Math.min(deadline + shiftMs, windowEnd)
+                : deadline + shiftMs;
+              db.prepare('UPDATE exam_sessions SET deadlineAt = ? WHERE id = ?').run(
+                new Date(shifted).toISOString(),
+                row.id
+              );
+            }
+          }
+          db.prepare(
+            "UPDATE exams SET controlState='running', controlPausedAt=NULL WHERE id=?"
+          ).run(examId);
+          emitToExamStudents(SOCKET_EVENTS.EXAM_RESUME, { examId });
         } else if (action === 'stop') {
-          db.prepare("UPDATE exams SET status='completed' WHERE id=?").run(examId);
-          io.to('students').emit(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'stopped' });
+          db.prepare(
+            "UPDATE exams SET status='completed', controlState='stopped', controlPausedAt=NULL WHERE id=?"
+          ).run(examId);
+          db.prepare(
+            `UPDATE exam_sessions SET status='submitted', endTime=?, timeRemaining=0
+              WHERE examId=? AND status IN ('active','under_review','pending')`
+          ).run(new Date().toISOString(), examId);
+          emitToExamStudents(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'stopped' });
         } else if (action === 'force_submit') {
           const targetStudentId = typeof data?.targetStudentId === 'string' ? data.targetStudentId : '';
           if (!targetStudentId) {
             socket.emit('control:error', { code: 'INVALID_REQUEST' });
             return;
           }
+          // Finalize on the server whether or not the student is connected.
+          db.prepare(
+            `UPDATE exam_sessions SET status='submitted', endTime=?, timeRemaining=0
+              WHERE examId=? AND studentId=? AND status IN ('active','under_review','pending')`
+          ).run(new Date().toISOString(), examId, targetStudentId);
           for (const [sid, connected] of connectedStudents.entries()) {
-            if (connected.userId === targetStudentId) {
+            if (connected.userId === targetStudentId && connected.examId === examId) {
               io.to(sid).emit(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'force' });
-              db.prepare("UPDATE exam_sessions SET status='submitted',endTime=? WHERE id=? AND examId=?")
-                .run(new Date().toISOString(), connected.sessionId, examId);
             }
           }
         }
@@ -379,11 +420,49 @@ export function setupSocketHandlers(io: Server): void {
           socket.emit(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'complete' });
           return;
         }
+        if (session.status === 'under_review') {
+          // Joining/refreshing never releases an under-review session.
+          socket.emit('exam:warning', {
+            message: 'Your examination is under review. Ask your teacher to release it.',
+          });
+          socket.emit('session:error', { code: 'SESSION_UNDER_REVIEW' });
+          return;
+        }
 
         // Joining cannot revive an expired session.
         const joinedTiming = expireSessionIfNeeded(session.id);
         if (joinedTiming?.expired) {
           socket.emit(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'timeout' });
+          return;
+        }
+
+        const oldSocketLive = !!(
+          session.leaseSocketId && connectedStudents.has(session.leaseSocketId)
+        );
+        const lease = claimLease(session, socket.data.authSessionId as string, {
+          socketId: socket.id,
+          allowSocketTakeover: !oldSocketLive,
+        });
+        if (!lease.ok) {
+          logAudit({
+            eventType: 'EXAM_CONTROL',
+            actorId: user.id,
+            actorRole: 'student',
+            targetUserId: null,
+            ip: normalizeIp(socket.handshake.address || '') || null,
+            userAgent: handshakeUserAgent(socket),
+            metadata: { examId: session.examId, action: 'double_session_blocked', sessionId: session.id },
+          });
+          io.to('teachers').emit('teacher:security_alert', {
+            type: 'DOUBLE_SESSION',
+            studentId: user.id,
+            studentName: user.name,
+            rollNo: user.rollNo,
+            sessionId: session.id,
+            examId: session.examId,
+            timestamp: new Date().toISOString(),
+          });
+          socket.emit('session:error', { code: lease.code });
           return;
         }
 
@@ -397,6 +476,7 @@ export function setupSocketHandlers(io: Server): void {
         connectedStudents.set(socket.id, {
           userId: user.id,
           sessionId: session.id,
+          examId: session.examId,
           systemNo: user.systemNo,
           name: user.name,
           rollNo: user.rollNo,
@@ -425,9 +505,10 @@ export function setupSocketHandlers(io: Server): void {
           serverTime: new Date().toISOString(),
         });
 
-        const answered = JSON.parse(session.answeredQuestions || '[]');
-        const answeredIds = answered.map((entry: any) => entry.questionId);
-        const question = getNextQuestion(session.examId, session.currentLevel, answeredIds);
+        if (examControlState(session.examId) === 'paused') {
+          socket.emit(SOCKET_EVENTS.EXAM_PAUSE, { examId: session.examId });
+        }
+        const question = ensureServedQuestion(session);
         if (question) socket.emit(SOCKET_EVENTS.NEXT_QUESTION, { question: forStudentQuestion(question) });
         else socket.emit(SOCKET_EVENTS.EXAM_FORCE_SUBMIT, { reason: 'complete' });
       });
@@ -445,7 +526,8 @@ export function setupSocketHandlers(io: Server): void {
         const details = typeof data?.details === 'string' ? data.details.slice(0, 200) : undefined;
 
         const session = db.prepare('SELECT * FROM exam_sessions WHERE id=?').get(sdata.sessionId) as any;
-        if (!session) return;
+        if (!session || session.status !== 'active') return;
+        if (examControlState(session.examId) !== 'running') return;
         const exam = db.prepare('SELECT * FROM exams WHERE id=?').get(session.examId) as any;
         if (!exam) return;
 
@@ -521,6 +603,12 @@ export function setupSocketHandlers(io: Server): void {
         const session = db.prepare('SELECT * FROM exam_sessions WHERE id=?').get(sdata.sessionId) as any;
         if (!session || session.status !== 'active') return;
 
+        const control = examControlState(session.examId);
+        if (control !== 'running') {
+          socket.emit('answer:error', { code: control === 'paused' ? 'EXAM_PAUSED' : 'EXAM_STOPPED' });
+          return;
+        }
+
         // Answers after the server deadline are never accepted.
         const answerTiming = expireSessionIfNeeded(session.id);
         if (answerTiming?.expired) {
@@ -530,15 +618,16 @@ export function setupSocketHandlers(io: Server): void {
         }
 
         const questionId = typeof data?.questionId === 'string' ? data.questionId : '';
-        const question = db.prepare('SELECT * FROM questions WHERE id=?').get(questionId) as any;
-        if (!question || question.examId !== session.examId) {
-          socket.emit('answer:error', { code: 'QUESTION_NOT_FOUND' });
-          return;
-        }
-
         const answered = JSON.parse(session.answeredQuestions || '[]');
         if (answered.some((entry: any) => entry.questionId === questionId)) {
           socket.emit('answer:error', { code: 'ALREADY_ANSWERED' });
+          return;
+        }
+
+        // Only the one question the server served may be answered.
+        const question = ensureServedQuestion(session);
+        if (!question || question.id !== questionId) {
+          socket.emit('answer:error', { code: 'QUESTION_NOT_SERVED' });
           return;
         }
 
@@ -572,6 +661,7 @@ export function setupSocketHandlers(io: Server): void {
         }
 
         const newScore = applyScoreDelta(session.score, pointsEarned);
+        refreshLease(session.id, socket.data.authSessionId as string, socket.id);
         db.prepare('UPDATE exam_sessions SET answeredQuestions=?,currentLevel=?,score=? WHERE id=?').run(
           JSON.stringify(answered),
           newLevel,
@@ -590,6 +680,7 @@ export function setupSocketHandlers(io: Server): void {
 
         const answeredIds = answered.map((entry: any) => entry.questionId);
         const nextQ = getNextQuestion(session.examId, newLevel, answeredIds);
+        setServedQuestion(session.id, nextQ ? nextQ.id : null);
         if (nextQ) {
           setTimeout(() => socket.emit(SOCKET_EVENTS.NEXT_QUESTION, { question: forStudentQuestion(nextQ) }), 1500);
         } else {
@@ -622,6 +713,7 @@ export function setupSocketHandlers(io: Server): void {
         const session = db.prepare('SELECT * FROM exam_sessions WHERE id=?').get(sdata.sessionId) as any;
         if (!session || session.status !== 'active') return;
 
+        refreshLease(session.id, socket.data.authSessionId as string, socket.id);
         // A heartbeat cannot create time: it only reports the server deadline.
         const timing = expireSessionIfNeeded(session.id);
         if (!timing) return;
@@ -677,6 +769,7 @@ export function setupSocketHandlers(io: Server): void {
       socket.on('disconnect', () => {
         const sdata = connectedStudents.get(socket.id);
         if (sdata) {
+          shortenLeaseOnDisconnect(sdata.sessionId, socket.id);
           connectedStudents.delete(socket.id);
           io.to('teachers').emit(SOCKET_EVENTS.STUDENT_DISCONNECTED, {
             socketId: socket.id,

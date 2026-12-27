@@ -22,6 +22,10 @@ async function fixture(status: 'active' | 'draft' = 'active') {
   const examId = seedExam(teacher.id, status);
   const questionId = seedQuestion(examId);
   const student = await seedUser();
+  db.prepare('UPDATE exams SET assignedTeacherId = ? WHERE id = ?').run(teacher.id, examId);
+  db.prepare(
+    'INSERT INTO exam_candidate_eligibilities (id, examId, studentId, assignedBy) VALUES (?, ?, ?, ?)'
+  ).run(uuid(), examId, student.id, teacher.id);
   const sessionId = seedSession(student.id, examId);
   const { agent } = await loginAgent(app, student.rollNo, student.password);
   return { teacher, examId, questionId, student, sessionId, agent };
@@ -47,8 +51,7 @@ describe('Student LAN enforcement (REST)', () => {
 
     const allowed = await via(agent.get(`/api/exam/${examId}`), INSIDE);
     assert.equal(allowed.status, 200);
-    assert.ok(Array.isArray(allowed.body.questions));
-    assert.equal(allowed.body.questions[0].correctOption, undefined);
+    assert.deepEqual(allowed.body.questions, [], 'students never receive the question bank');
   });
 
   it('denies active-exam lookup from outside the laboratory network', async () => {
@@ -127,12 +130,7 @@ describe('Student LAN enforcement (REST)', () => {
     assert.equal(denied.body.code, 'EXAM_UNAUTHORIZED_NETWORK');
 
     // Explicit assignment is still required for a permitted network.
-    db.prepare('UPDATE exams SET assignedTeacherId = ? WHERE id = ?').run(teacher.id, examId);
-    db.prepare('INSERT INTO exam_candidate_eligibilities (id, examId, studentId) VALUES (?,?,?)').run(
-      uuid(),
-      examId,
-      student.id
-    );
+    // Fixture already assigned this student to the examination.
 
     const allowed = await via(agent.post(`/api/exam/${examId}/session/start`), INSIDE);
     assert.equal(allowed.status, 200);

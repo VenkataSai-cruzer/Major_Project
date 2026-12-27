@@ -1,0 +1,159 @@
+import db from '../db/database';
+import { getNextQuestion } from './adaptiveEngine';
+
+/**
+ * Shared exam-security guards. REST and socket paths must use these so the
+ * two channels can never disagree about what a student may do.
+ *
+ * Rule: the server is the boss. It remembers the one question it served to a
+ * session, who holds the single-window lease, and whether the teacher has
+ * paused or stopped the exam. Client claims are never trusted.
+ */
+
+export interface SessionRow {
+  id: string;
+  studentId: string;
+  examId: string;
+  currentLevel: 'easy' | 'medium' | 'hard';
+  currentQuestionId: string | null;
+  answeredQuestions: string;
+  status: string;
+  leaseAuthSessionId: string | null;
+  leaseSocketId: string | null;
+  leaseExpiresAt: number | null;
+  [key: string]: unknown;
+}
+
+export function readSession(sessionId: string): SessionRow | undefined {
+  return db.prepare('SELECT * FROM exam_sessions WHERE id = ?').get(sessionId) as
+    | SessionRow
+    | undefined;
+}
+
+export function answeredIds(session: { answeredQuestions?: string | null }): string[] {
+  try {
+    const answered = JSON.parse(session.answeredQuestions || '[]');
+    return Array.isArray(answered) ? answered.map((entry: any) => entry.questionId) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Return the one question served to this session, assigning it first when the
+ * session has none (new session, or a legacy session from before this column
+ * existed). Refresh/reconnect therefore returns the SAME question instead of
+ * a fresh random one, and answering anything else can be rejected.
+ */
+export function ensureServedQuestion(session: SessionRow): any | null {
+  const done = new Set(answeredIds(session));
+
+  if (session.currentQuestionId && !done.has(session.currentQuestionId)) {
+    const current = db
+      .prepare('SELECT * FROM questions WHERE id = ? AND examId = ?')
+      .get(session.currentQuestionId, session.examId) as any;
+    if (current) return { ...current, options: JSON.parse(current.options) };
+  }
+
+  const next = getNextQuestion(session.examId, session.currentLevel, [...done]);
+  db.prepare('UPDATE exam_sessions SET currentQuestionId = ? WHERE id = ?').run(
+    next ? next.id : null,
+    session.id
+  );
+  session.currentQuestionId = next ? next.id : null;
+  return next;
+}
+
+export function setServedQuestion(sessionId: string, questionId: string | null): void {
+  db.prepare('UPDATE exam_sessions SET currentQuestionId = ? WHERE id = ?').run(questionId, sessionId);
+}
+
+/** True when the student is explicitly assigned to this exam. */
+export function isEligibleStudent(examId: string, studentId: string): boolean {
+  const row = db
+    .prepare('SELECT 1 FROM exam_candidate_eligibilities WHERE examId = ? AND studentId = ?')
+    .get(examId, studentId);
+  return !!row;
+}
+
+/** Single-window lease: heartbeat (1s in the student UI) keeps it alive. */
+export const LEASE_TTL_MS = 30_000;
+/** After a socket drops, another login must wait this long (refresh/spare PC). */
+export const LEASE_DISCONNECT_GRACE_MS = 10_000;
+
+export type LeaseResult = { ok: true } | { ok: false; code: 'EXAM_SESSION_ACTIVE_ELSEWHERE' };
+
+function leaseIsFresh(session: SessionRow, now = Date.now()): boolean {
+  return !!session.leaseAuthSessionId && Number(session.leaseExpiresAt || 0) > now;
+}
+
+/**
+ * Claim or refresh the one active window for a session.
+ * - Different login while lease is fresh: blocked.
+ * - Same login, different live socket: blocked (second tab/window), unless
+ *   the caller proved the old socket is gone (allowSocketTakeover).
+ * - No lease or expired lease: claimed. This is the crash/spare-system path.
+ */
+export function claimLease(
+  session: SessionRow,
+  authSessionId: string | null | undefined,
+  options: { socketId?: string; allowSocketTakeover?: boolean } = {}
+): LeaseResult {
+  if (!authSessionId) return { ok: true }; // legacy callers without auth session
+  const now = Date.now();
+  if (leaseIsFresh(session, now)) {
+    if (session.leaseAuthSessionId !== authSessionId) {
+      return { ok: false, code: 'EXAM_SESSION_ACTIVE_ELSEWHERE' };
+    }
+    if (
+      options.socketId &&
+      session.leaseSocketId &&
+      session.leaseSocketId !== options.socketId &&
+      !options.allowSocketTakeover
+    ) {
+      return { ok: false, code: 'EXAM_SESSION_ACTIVE_ELSEWHERE' };
+    }
+  }
+  const socketId = options.socketId ?? session.leaseSocketId ?? null;
+  db.prepare(
+    'UPDATE exam_sessions SET leaseAuthSessionId = ?, leaseSocketId = ?, leaseExpiresAt = ? WHERE id = ?'
+  ).run(authSessionId, socketId, now + LEASE_TTL_MS, session.id);
+  session.leaseAuthSessionId = authSessionId;
+  session.leaseSocketId = socketId;
+  session.leaseExpiresAt = now + LEASE_TTL_MS;
+  return { ok: true };
+}
+
+/** Refresh only when this login/socket already owns the lease. */
+export function refreshLease(
+  sessionId: string,
+  authSessionId: string | null | undefined,
+  socketId?: string
+): void {
+  if (!authSessionId) return;
+  db.prepare(
+    `UPDATE exam_sessions SET leaseExpiresAt = ?
+      WHERE id = ? AND leaseAuthSessionId = ? AND (? IS NULL OR leaseSocketId = ?)`
+  ).run(Date.now() + LEASE_TTL_MS, sessionId, authSessionId, socketId ?? null, socketId ?? null);
+}
+
+/** On socket drop, keep a short grace so refresh can reclaim, others must wait. */
+export function shortenLeaseOnDisconnect(sessionId: string, socketId: string): void {
+  db.prepare(
+    `UPDATE exam_sessions
+        SET leaseSocketId = NULL,
+            leaseExpiresAt = MIN(COALESCE(leaseExpiresAt, 0), ?)
+      WHERE id = ? AND leaseSocketId = ?`
+  ).run(Date.now() + LEASE_DISCONNECT_GRACE_MS, sessionId, socketId);
+}
+
+export type ExamControlState = 'running' | 'paused' | 'stopped';
+
+export function examControlState(examId: string): ExamControlState {
+  const row = db.prepare('SELECT controlState FROM exams WHERE id = ?').get(examId) as
+    | { controlState: string | null }
+    | undefined;
+  return row?.controlState === 'paused' || row?.controlState === 'stopped'
+    ? row.controlState
+    : 'running';
+}
