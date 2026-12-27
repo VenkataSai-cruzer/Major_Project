@@ -224,6 +224,9 @@ export function queueCloseForExam(examId: string): number {
 /** Poll: hand the agent its pending commands exactly once (mark sent). */
 export function pollAgentCommands(deviceDbId: string): AgentCommand[] {
   const now = Date.now();
+  // A poll proves the agent is alive right now: refresh last-seen so the
+  // teacher panel's online state never depends on heartbeat timing alone.
+  db.prepare("UPDATE lab_devices SET agentLastSeenAt = datetime('now') WHERE id = ?").run(deviceDbId);
   db.prepare(
     "UPDATE agent_commands SET status = 'expired' WHERE deviceDbId = ? AND status IN ('pending','sent') AND expiresAt < ?"
   ).run(deviceDbId, now);
@@ -231,7 +234,7 @@ export function pollAgentCommands(deviceDbId: string): AgentCommand[] {
     .prepare(
       `SELECT * FROM agent_commands
         WHERE deviceDbId = ? AND status = 'pending' AND expiresAt >= ?
-        ORDER BY createdAt`
+        ORDER BY createdAt, rowid`
     )
     .all(deviceDbId, now) as any[];
   const mark = db.prepare("UPDATE agent_commands SET status = 'sent' WHERE id = ? AND status = 'pending'");
@@ -270,6 +273,10 @@ export function ackAgentCommand(
       commandId,
       deviceDbId
     );
+  if (result.changes === 1) {
+    // An ack also proves the agent is alive right now (see poll).
+    db.prepare("UPDATE lab_devices SET agentLastSeenAt = datetime('now') WHERE id = ?").run(deviceDbId);
+  }
   return result.changes === 1;
 }
 
@@ -278,7 +285,7 @@ export function agentLaunchStates(examId: string): Map<string, { status: string;
   const rows = db
     .prepare(
       `SELECT deviceDbId, status, ackDetail, createdAt FROM agent_commands
-        WHERE examId = ? AND type = 'launch' ORDER BY createdAt`
+        WHERE examId = ? AND type = 'launch' ORDER BY createdAt, rowid`
     )
     .all(examId) as any[];
   const map = new Map<string, { status: string; detail: string | null }>();

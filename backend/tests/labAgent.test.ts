@@ -6,7 +6,7 @@ import { v4 as uuid } from 'uuid';
 import { createApp } from '../src/app';
 import { db, loginAgent, seedExam, seedQuestion, seedUser } from './helpers';
 import { bulkCreateDevices } from '../src/infrastructure/services/devices';
-import { queueLaunchForExam } from '../src/services/agent';
+import { isAgentOnline, queueAgentCommand, queueLaunchForExam } from '../src/services/agent';
 import { launchStatus } from '../src/services/launch';
 
 const app = createApp();
@@ -161,5 +161,44 @@ describe('SecureAssess Lab Agent', () => {
       .send({ agentVersion: '1.0.0' });
     assert.equal(stopped.status, 403);
     assert.equal(stopped.body.code, 'DEVICE_NOT_APPROVED');
+  });
+  it('poll/ack prove agent alive; same-second commands keep queue order', async () => {
+    const { pc, agentCredential } = await enrolledAgentPc('AGTD');
+    const deviceRow = db.prepare('SELECT id FROM lab_devices WHERE deviceId = ?').get(pc.deviceId) as any;
+
+    // Age last-seen far past the online window: online state must be
+    // refreshed by the poll itself, not by heartbeat timing luck.
+    db.prepare("UPDATE lab_devices SET agentLastSeenAt = datetime('now', '-1 hour') WHERE id = ?")
+      .run(deviceRow.id);
+    let row = db.prepare('SELECT agentCredentialHash, agentLastSeenAt FROM lab_devices WHERE id = ?')
+      .get(deviceRow.id) as any;
+    assert.equal(isAgentOnline(row), false);
+
+    // Launch + close + launch queued inside one second (createdAt has
+    // second resolution): poll must hand them out in queue order.
+    queueAgentCommand(deviceRow.id, 'launch', null, { n: 1 });
+    queueAgentCommand(deviceRow.id, 'close', null, { n: 2 });
+    queueAgentCommand(deviceRow.id, 'launch', null, { n: 3 });
+    const poll = await request(app)
+      .get('/api/agent/commands')
+      .set(agentHeaders(pc.deviceId, agentCredential));
+    assert.equal(poll.status, 200);
+    assert.deepEqual(poll.body.commands.map((c: any) => c.payload.n), [1, 2, 3]);
+
+    row = db.prepare('SELECT agentCredentialHash, agentLastSeenAt FROM lab_devices WHERE id = ?')
+      .get(deviceRow.id) as any;
+    assert.equal(isAgentOnline(row), true, 'poll refreshes last-seen');
+
+    // Ack refreshes too, even if last-seen aged again before the ack.
+    db.prepare("UPDATE lab_devices SET agentLastSeenAt = datetime('now', '-1 hour') WHERE id = ?")
+      .run(deviceRow.id);
+    const ack = await request(app)
+      .post(`/api/agent/commands/${poll.body.commands[0].id}/ack`)
+      .set(agentHeaders(pc.deviceId, agentCredential))
+      .send({ ok: true });
+    assert.equal(ack.status, 200);
+    row = db.prepare('SELECT agentCredentialHash, agentLastSeenAt FROM lab_devices WHERE id = ?')
+      .get(deviceRow.id) as any;
+    assert.equal(isAgentOnline(row), true, 'ack refreshes last-seen');
   });
 });

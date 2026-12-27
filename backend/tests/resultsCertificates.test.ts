@@ -13,19 +13,31 @@ import {
 } from '../src/services/certificateGenerator';
 
 const app = createApp();
-/** Extract drawn text: inflate content streams, collect literal strings.
+/** Inflate every FlateDecode stream using its declared /Length.
+ *  Regex-matching to "endstream" is NOT safe: compressed binary can contain
+ *  that byte sequence, and PDF creation dates change the compressed bytes
+ *  every second — that made metadata assertions flake ~10% of runs. */
+function inflatedStreams(pdf: Buffer): string[] {
+  const raw = pdf.toString('latin1');
+  const out: string[] = [];
+  for (const match of raw.matchAll(/\/Length (\d+)[^>]*>>\s*stream\r?\n/g)) {
+    const start = match.index + match[0].length;
+    const bytes = Buffer.from(raw.slice(start, start + Number(match[1])), 'latin1');
+    try {
+      out.push(zlib.inflateSync(bytes).toString('latin1'));
+    } catch {
+      // Not a flate stream (or image data): skip, other streams still read.
+    }
+  }
+  return out;
+}
+
+/** Extract drawn text from content streams.
  *  (The repo's pdf-parse is too old to read pdf-lib output; poppler reads
  *  these PDFs fine, verified manually.) */
 function pdfText(pdf: Buffer): string {
-  const raw = pdf.toString('latin1');
   const out: string[] = [];
-  for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
-    let content: string;
-    try {
-      content = zlib.inflateSync(Buffer.from(match[1], 'latin1')).toString('latin1');
-    } catch {
-      continue;
-    }
+  for (const content of inflatedStreams(pdf)) {
     for (const str of content.matchAll(/\((?:\\.|[^\\()])*\)\s*Tj/g)) {
       out.push(str[0].slice(1, str[0].lastIndexOf(')')).replace(/\\([()\\])/g, '$1'));
     }
@@ -36,18 +48,10 @@ function pdfText(pdf: Buffer): string {
   return out.join(' ');
 }
 
-
 /** Decode PDF metadata strings (UTF-16BE hex in the object stream). */
 function pdfMetadata(pdf: Buffer): string {
-  const raw = pdf.toString('latin1');
   const out: string[] = [];
-  for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
-    let content: string;
-    try {
-      content = zlib.inflateSync(Buffer.from(match[1], 'latin1')).toString('latin1');
-    } catch {
-      continue;
-    }
+  for (const content of inflatedStreams(pdf)) {
     for (const hex of content.matchAll(/<FEFF([0-9A-Fa-f]+)>/g)) {
       out.push(Buffer.from(hex[1], 'hex').swap16().toString('utf16le'));
     }
