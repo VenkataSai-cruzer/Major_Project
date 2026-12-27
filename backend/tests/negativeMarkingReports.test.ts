@@ -68,8 +68,12 @@ describe('Negative marking', () => {
       negativeMarking: 0.5,
     });
     const examId = created.body.id;
-    await teacher.agent.patch(`/api/exam/${examId}/status`).send({ status: 'active' });
     const questionId = seedQuestion(examId, 'easy'); // 10 points
+    seedQuestion(examId, 'medium');
+    seedQuestion(examId, 'hard');
+    await teacher.agent.patch(`/api/exam/${examId}/status`).send({ status: 'active' });
+    // Teacher pressed Start (socket control persists startedAt in production).
+    db.prepare('UPDATE exams SET startedAt = ? WHERE id = ?').run(new Date().toISOString(), examId);
 
     const student = await agentFor('student');
     assignByDb(student.user.id, examId, teacher.user.id);
@@ -85,13 +89,13 @@ describe('Negative marking', () => {
     assert.equal(answer.body.isCorrect, false);
     assert.equal(answer.body.pointsEarned, -5);
     assert.equal(answer.body.newScore, 0);
-    assert.equal(answer.body.examComplete, true);
+    assert.equal(answer.body.examComplete, false); // medium/hard questions remain
 
     const stored = db
       .prepare('SELECT score, status, answeredQuestions FROM exam_sessions WHERE id = ?')
       .get(start.body.id) as { score: number; status: string; answeredQuestions: string };
     assert.equal(stored.score, 0);
-    assert.equal(stored.status, 'submitted');
+    assert.equal(stored.status, 'active');
     assert.equal(JSON.parse(stored.answeredQuestions)[0].pointsEarned, -5);
   });
 

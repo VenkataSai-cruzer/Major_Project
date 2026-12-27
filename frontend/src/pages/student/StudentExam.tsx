@@ -10,6 +10,7 @@ import Timer from '../../components/ui/Timer';
 import DifficultyBadge from '../../components/ui/DifficultyBadge';
 import LevelUpOverlay from '../../components/student/LevelUpOverlay';
 import ViolationWarning from '../../components/student/ViolationWarning';
+import ConnectionBanner from '../../components/ui/ConnectionBanner';
 
 interface Question {
   _id?: string;
@@ -25,7 +26,8 @@ interface Question {
 interface AnswerResult {
   isCorrect: boolean;
   pointsEarned: number;
-  correctOption: number;
+  revealAnswers?: boolean;
+  correctOption?: number;
   explanation?: string;
   newLevel: 'easy' | 'medium' | 'hard';
   newScore: number;
@@ -55,19 +57,41 @@ export default function StudentExam() {
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [nowTick, setNowTick] = useState(Date.now());
   const [violationThreshold, setViolationThreshold] = useState(3);
+  const [joinError, setJoinError] = useState<string | null>(null);
 
   const questionStartTime = useRef(Date.now());
   const heartbeatInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+  const answerTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearAnswerTimeout = useCallback(() => {
+    if (answerTimeout.current) clearTimeout(answerTimeout.current);
+    answerTimeout.current = null;
+  }, []);
 
   // ─── Anti-Cheat Setup ─────────────────────────────────────────────────────
+  const focusIncident = useRef<{ id: string; at: number } | null>(null);
   const sendViolation = useCallback((violationType: string, details?: string) => {
     // Identity is bound to the authenticated socket server-side; only the event
     // type and optional details are sent from the client.
+    // One tab switch fires blur + visibility + fullscreen together: give those
+    // focus-loss events one incidentId so the server counts the incident once
+    // even if a slow network spaces the events out.
+    const FOCUS_LOSS = ['WINDOW_BLUR', 'TAB_SWITCH', 'FULLSCREEN_EXIT'];
+    let incidentId: string | undefined;
+    if (FOCUS_LOSS.includes(violationType)) {
+      const now = Date.now();
+      if (!focusIncident.current || now - focusIncident.current.at > 2000) {
+        focusIncident.current = {
+          id: `${now}-${Math.random().toString(36).slice(2, 10)}`,
+          at: now,
+        };
+      }
+      incidentId = focusIncident.current.id;
+    }
     const socket = getSocket();
-    socket.emit(SOCKET_EVENTS.VIOLATION, { violationType, details });
-    setViolationCount((c) => c + 1);
-    setViolationWarning(violationType.replace(/_/g, ' '));
-    setTimeout(() => setViolationWarning(null), 4000);
+    socket.emit(SOCKET_EVENTS.VIOLATION, { violationType, details, incidentId });
+    // Count and warning come from the server (exam:violation_count): one
+    // incident may fire several browser events but counts once, and the
+    // count must survive refresh instead of restarting at zero.
   }, []);
 
   useEffect(() => {
@@ -173,9 +197,16 @@ export default function StudentExam() {
   // ─── Socket connection ────────────────────────────────────────────────────
   useEffect(() => {
     const socket = getSocket();
-    socket.emit(SOCKET_EVENTS.STUDENT_JOIN, { sessionId });
+    // Join on every (re)connect: after a drop the new server-side socket is
+    // not in the session, so without re-joining no question/result arrives
+    // and the exam looks frozen. The server re-sends pause state + the
+    // currently served question on join.
+    const onConnect = () => socket.emit(SOCKET_EVENTS.STUDENT_JOIN, { sessionId });
+    if (socket.connected) onConnect();
+    socket.on('connect', onConnect);
 
     socket.on(SOCKET_EVENTS.NEXT_QUESTION, (data: { question: Question }) => {
+      setJoinError(null);
       setQuestion(data.question);
       setSelected(null);
       setAnswered(false);
@@ -185,6 +216,7 @@ export default function StudentExam() {
     });
 
     socket.on('exam:answer_result', (data: AnswerResult) => {
+      clearAnswerTimeout();
       setSaving(false);
       setSavedAt(Date.now());
       setResult(data);
@@ -215,6 +247,17 @@ export default function StudentExam() {
       navigate(`/student/complete/${sessionId}`);
     });
 
+    socket.on(
+      'exam:violation_count',
+      (data: { violationCount?: number; counted?: boolean; violationType?: string }) => {
+        if (typeof data?.violationCount === 'number') setViolationCount(data.violationCount);
+        if (data?.counted && data.violationType) {
+          setViolationWarning(data.violationType.replace(/_/g, ' '));
+          setTimeout(() => setViolationWarning(null), 4000);
+        }
+      }
+    );
+
     socket.on('exam:warning', (data: { message: string }) => {
       toast.error(data.message, { duration: 6000 });
     });
@@ -230,20 +273,33 @@ export default function StudentExam() {
     );
 
     socket.on('session:error', (data: { code?: string }) => {
-      toast.error(
-        data?.code === 'EXAM_SESSION_ACTIVE_ELSEWHERE'
-          ? 'This exam is already open in another window or login.'
-          : 'Could not join the examination session.',
-        { duration: 8000 }
-      );
+      const messages: Record<string, string> = {
+        EXAM_SESSION_ACTIVE_ELSEWHERE:
+          'This exam is already open in another window or login. Close the other window, then reload this page.',
+        SESSION_UNDER_REVIEW:
+          'Your examination is under review. Ask your teacher to release it, then reload this page.',
+        FORBIDDEN: 'This examination session does not belong to your account.',
+      };
+      const message = messages[data?.code || ''] || 'Could not join the examination session. Reload the page to try again.';
+      setJoinError(message);
+      toast.error(message, { duration: 8000 });
     });
 
     socket.on('answer:error', (data: { code?: string }) => {
-      toast.error(
-        data?.code === 'EXAM_TIME_EXPIRED'
-          ? 'Time is up. Your examination has been submitted.'
-          : 'That answer was not accepted.'
-      );
+      // The answer was NOT saved: stop the "Saving…" state so the student
+      // can retry instead of being stuck or double-submitting.
+      clearAnswerTimeout();
+      setSaving(false);
+      const messages: Record<string, string> = {
+        EXAM_TIME_EXPIRED: 'Time is up. Your examination has been submitted.',
+        EXAM_PAUSED: 'The exam is paused by your teacher. Your answer was not saved yet.',
+        EXAM_STOPPED: 'The exam has been stopped. Your answer was not saved.',
+        ALREADY_ANSWERED: 'That question was already answered. Wait for the next question.',
+        QUESTION_NOT_SERVED: 'That answer was not accepted. Reload the page to get the current question.',
+      };
+      toast.error(messages[data?.code || ''] || 'That answer was not accepted. Please try again.', {
+        duration: 6000,
+      });
     });
 
     // Heartbeat every second
@@ -252,18 +308,20 @@ export default function StudentExam() {
     }, 1000);
 
     return () => {
+      socket.off('connect', onConnect);
       socket.off(SOCKET_EVENTS.NEXT_QUESTION);
       socket.off('exam:answer_result');
       socket.off(SOCKET_EVENTS.EXAM_PAUSE);
       socket.off(SOCKET_EVENTS.EXAM_RESUME);
       socket.off(SOCKET_EVENTS.EXAM_FORCE_SUBMIT);
       socket.off('exam:warning');
+      socket.off('exam:violation_count');
       socket.off('answer:error');
       socket.off('session:error');
       socket.off(SOCKET_EVENTS.TIME_UPDATE);
       if (heartbeatInterval.current) clearInterval(heartbeatInterval.current);
     };
-  }, [sessionId, currentLevel, navigate]);
+  }, [sessionId, currentLevel, navigate, clearAnswerTimeout]);
 
   // Structured per-examination instructions, served only to the session owner.
   useEffect(() => {
@@ -271,12 +329,19 @@ export default function StudentExam() {
     api
       .get(`/exam/session/${sessionId}`)
       .then((res) => {
+        if (typeof res.data?.violationCount === 'number') {
+          setViolationCount(res.data.violationCount);
+        }
         const threshold = Number(res.data?.examId?.violationThreshold);
         if (Number.isFinite(threshold) && threshold > 0) setViolationThreshold(threshold);
         const text = res.data?.examId?.instructions;
         if (typeof text === 'string' && text.trim()) setInstructions(text.trim());
       })
-      .catch(() => {});
+      .catch(() => {
+        toast.error('Could not load the examination instructions. Your exam itself is unaffected.', {
+          duration: 6000,
+        });
+      });
   }, [sessionId]);
 
   // Ticks the "Saved n s ago" label without re-rendering the question.
@@ -292,9 +357,24 @@ export default function StudentExam() {
       : 'Answers save automatically';
 
   const handleSubmitAnswer = () => {
-    if (selected === null || answered) return;
-    setSaving(true);
+    if (selected === null || answered || saving) return;
     const socket = getSocket();
+    if (!socket.connected) {
+      toast.error('Not connected. Your answer is not saved yet — wait for reconnection, then press Save & Next again.', {
+        duration: 7000,
+      });
+      return;
+    }
+    setSaving(true);
+    clearAnswerTimeout();
+    // No result and no error in 10s = say so and allow a retry, instead of
+    // "Saving…" forever (e.g. session no longer active server-side).
+    answerTimeout.current = setTimeout(() => {
+      setSaving(false);
+      toast.error('No response from the server. Your answer may not be saved — press Save & Next to try again.', {
+        duration: 8000,
+      });
+    }, 10000);
     const timeTaken = Math.floor((Date.now() - questionStartTime.current) / 1000);
     socket.emit(SOCKET_EVENTS.ANSWER_SUBMIT, {
       sessionId,
@@ -306,6 +386,7 @@ export default function StudentExam() {
 
   return (
     <div className="exam-shell flex flex-col no-select">
+      <ConnectionBanner />
       {/* Overlays */}
       <AnimatePresence>
         {showLevelUp && <LevelUpOverlay from={prevLevel} to={currentLevel} />}
@@ -429,11 +510,13 @@ export default function StudentExam() {
               {question.options.map((opt, i) => {
                 let optStyle = 'exam-option';
                 if (selected === i && !answered) optStyle = 'exam-option exam-option-selected';
-                if (answered) {
+                if (answered && result?.revealAnswers) {
                   if (i === result?.correctOption) optStyle = 'exam-option exam-option-correct';
                   else if (i === selected && i !== result?.correctOption)
                     optStyle = 'exam-option exam-option-wrong';
                   else optStyle = 'exam-option opacity-50';
+                } else if (answered && i === selected) {
+                  optStyle = 'exam-option exam-option-selected';
                 }
 
                 return (
@@ -471,26 +554,42 @@ export default function StudentExam() {
             {!answered ? (
               <button
                 onClick={handleSubmitAnswer}
-                disabled={selected === null}
+                disabled={selected === null || saving}
                 className="exam-btn w-full text-base"
               >
                 Save &amp; Next
               </button>
             ) : (
-              <div className={`rounded-xl py-3 text-center font-semibold ${result?.isCorrect ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
-                {result?.isCorrect
-                  ? `✓ Correct! +${result.pointsEarned} points`
-                  : result && result.pointsEarned < 0
-                    ? `✗ Incorrect. ${result.pointsEarned} points (negative marking)`
-                    : '✗ Incorrect. Next question loading...'}
-              </div>
+              result?.revealAnswers ? (
+                <div className={`rounded-xl py-3 text-center font-semibold ${result?.isCorrect ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
+                  {result?.isCorrect
+                    ? `✓ Correct! +${result.pointsEarned} points`
+                    : result && result.pointsEarned < 0
+                      ? `✗ Incorrect. ${result.pointsEarned} points (negative marking)`
+                      : '✗ Incorrect. Next question loading...'}
+                </div>
+              ) : (
+                <div className="rounded-xl bg-slate-50 py-3 text-center font-semibold text-slate-700">
+                  Answer saved. Next question loading...
+                </div>
+              )
             )}
           </motion.div>
         ) : (
+          joinError ? (
+            <div className="exam-card max-w-md px-8 py-8 text-center" role="alert">
+              <AlertTriangle className="mx-auto mb-3 text-red-600" size={28} />
+              <p className="text-sm font-medium text-slate-800">{joinError}</p>
+              <button onClick={() => window.location.reload()} className="exam-btn mt-5 w-full text-sm">
+                Reload page
+              </button>
+            </div>
+          ) : (
           <div className="text-center text-slate-400">
             <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-brand-700" />
             <p className="text-sm">Loading question…</p>
           </div>
+          )
         )}
       </main>
 

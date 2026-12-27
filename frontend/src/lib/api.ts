@@ -82,12 +82,39 @@ export interface ApiError {
 
 export function getApiError(error: unknown): ApiError {
   const axiosError = error as AxiosError<{ error?: string; code?: string; status?: string }>;
+  const status = axiosError?.response?.status;
   return {
-    status: axiosError?.response?.status,
-    message: axiosError?.response?.data?.error || axiosError?.message || 'Request failed.',
+    status,
+    // No response at all = server unreachable; say so plainly instead of
+    // leaking axios' "Network Error" / "Request failed with status code N".
+    message:
+      axiosError?.response?.data?.error ||
+      (status
+        ? `Request failed (${status}). Please try again.`
+        : 'Cannot reach the server. Check the connection and try again.'),
     code: axiosError?.response?.data?.code,
     accountStatus: axiosError?.response?.data?.status,
   };
+}
+
+/**
+ * Same as getApiError for `responseType: 'blob'` downloads (certificate,
+ * CSV reports): the server's JSON error arrives as a Blob, so it must be
+ * read before the real message can be shown instead of a generic failure.
+ */
+export async function getBlobApiError(error: unknown): Promise<ApiError> {
+  const data = (error as AxiosError)?.response?.data;
+  if (data instanceof Blob) {
+    try {
+      const parsed = JSON.parse(await data.text()) as { error?: string; code?: string };
+      if (parsed?.error) {
+        return { status: (error as AxiosError).response?.status, message: parsed.error, code: parsed.code };
+      }
+    } catch {
+      // Not JSON; fall through to the generic message.
+    }
+  }
+  return getApiError(error);
 }
 
 export default api;

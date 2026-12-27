@@ -12,7 +12,10 @@ export function getSocket(): Socket {
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionDelay: 1000,
-      reconnectionAttempts: 10,
+      // Never give up silently in a lab: keep retrying (ConnectionBanner
+      // shows the state and offers a manual Reconnect meanwhile).
+      reconnectionAttempts: Infinity,
+      reconnectionDelayMax: 5000,
     });
 
     socket.on('connect_error', async (error: Error) => {

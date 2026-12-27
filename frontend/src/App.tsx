@@ -51,7 +51,7 @@ export default function App() {
       <Route path="/student/complete/:sessionId" element={<ProtectedRoute roles={['student']} loginPath="/student/login"><ExamComplete /></ProtectedRoute>} />
 
       {/* Candidate account settings */}
-      <Route path="/account/settings" element={<ProtectedRoute loginPath="/login"><AccountSettingsPage /></ProtectedRoute>} />
+      <Route path="/account/settings" element={<ProtectedRoute loginPath="/login" allowPasswordChange><AccountSettingsPage /></ProtectedRoute>} />
 
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />

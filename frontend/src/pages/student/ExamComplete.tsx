@@ -1,19 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import toast from 'react-hot-toast';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import ReactConfetti from 'react-confetti';
 import { Trophy, Download, Home, ShieldCheck, AlertTriangle, TrendingUp } from 'lucide-react';
-import api from '../../lib/api';
+import api, { getApiError, getBlobApiError } from '../../lib/api';
 import DifficultyBadge from '../../components/ui/DifficultyBadge';
 
 interface SessionData {
-  score: number;
+  score: number | null; // null until teacher publishes results
   currentLevel: 'easy' | 'medium' | 'hard';
   violationCount: number;
   answeredQuestions: Array<{ isCorrect: boolean; difficulty: string; pointsEarned: number }>;
   status: string;
   startTime: string;
   endTime: string;
+  maxMarks?: number;
   examId: { title: string; violationThreshold: number; resultsPublished?: number | boolean };
 }
 
@@ -23,9 +25,11 @@ export default function ExamComplete() {
   const [session, setSession] = useState<SessionData | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [showConfetti, setShowConfetti] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!sessionId) return;
+    setLoadError(null);
     api.get(`/exam/session/${sessionId}`).then((res) => {
       setSession(res.data);
       const isClean =
@@ -35,8 +39,17 @@ export default function ExamComplete() {
         setTimeout(() => setShowConfetti(true), 500);
         setTimeout(() => setShowConfetti(false), 8000);
       }
+    }).catch((error) => {
+      // Was an unhandled rejection leaving an endless spinner.
+      const { status, message } = getApiError(error);
+      if (status !== 401 && status !== 403) {
+        setLoadError(message);
+        toast.error(message);
+      }
     });
   }, [sessionId]);
+
+  useEffect(() => { load(); }, [load]);
 
   const handleDownloadCertificate = async () => {
     if (!sessionId) return;
@@ -49,11 +62,16 @@ export default function ExamComplete() {
       a.download = `certificate-${sessionId}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
+      toast.success('Certificate downloaded');
     } catch (err: unknown) {
-      const msg = (err as { response?: { status?: number } })?.response?.status === 403
-        ? 'Certificate not issued: violation threshold exceeded'
-        : 'Certificate download failed';
-      alert(msg);
+      // Server JSON error arrives as a Blob; parse it for the real reason.
+      const { status, message } = await getBlobApiError(err);
+      toast.error(
+        status === 403 && !message.includes('violation')
+          ? `Certificate not issued: ${message}`
+          : message || 'Certificate download failed. Please try again.',
+        { duration: 7000 }
+      );
     } finally {
       setDownloading(false);
     }
@@ -61,8 +79,24 @@ export default function ExamComplete() {
 
   if (!session) {
     return (
-      <div className="exam-shell flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-indigo-900 border-t-indigo-500 rounded-full animate-spin" />
+      <div className="exam-shell flex items-center justify-center p-6">
+        {loadError ? (
+          <div className="exam-card max-w-md w-full px-8 py-8 text-center" role="alert">
+            <AlertTriangle className="mx-auto mb-3 text-red-600" size={28} />
+            <p className="text-sm font-medium text-slate-800">
+              Could not load your result: {loadError}
+            </p>
+            <button onClick={load} className="exam-btn mt-5 w-full text-sm">Retry</button>
+            <button
+              onClick={() => navigate('/student')}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              <Home size={16} /> Return to Portal
+            </button>
+          </div>
+        ) : (
+          <div className="w-12 h-12 border-4 border-indigo-900 border-t-indigo-500 rounded-full animate-spin" />
+        )}
       </div>
     );
   }
@@ -70,7 +104,7 @@ export default function ExamComplete() {
   const totalQ = session.answeredQuestions.length;
   const correctQ = session.answeredQuestions.filter((q) => q.isCorrect).length;
   const accuracy = totalQ > 0 ? Math.round((correctQ / totalQ) * 100) : 0;
-  const maxPossible = session.answeredQuestions.reduce((s, q) => s + (q.difficulty === 'easy' ? 10 : q.difficulty === 'medium' ? 20 : 30), 0);
+  const maxPossible = session.maxMarks ?? session.answeredQuestions.reduce((s, q) => s + (q.difficulty === 'easy' ? 10 : q.difficulty === 'medium' ? 20 : 30), 0);
   const isEligible = session.violationCount < (session.examId?.violationThreshold || 3);
   const timeTaken = session.startTime && session.endTime
     ? Math.round((new Date(session.endTime).getTime() - new Date(session.startTime).getTime()) / 60000)

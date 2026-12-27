@@ -548,6 +548,7 @@ export default function AdminDashboard() {
       <AnimatePresence>
         {createOpen && (
           <CreateAccountModal
+            key="create-account"
             onClose={() => setCreateOpen(false)}
             onCreated={async (token) => {
               setCreateOpen(false);
@@ -564,7 +565,7 @@ export default function AdminDashboard() {
         )}
 
         {tokenDialog && (
-          <Modal onClose={() => setTokenDialog(null)} title={tokenDialog.title}>
+          <Modal key="token-dialog" onClose={() => setTokenDialog(null)} title={tokenDialog.title}>
             <p className="text-white/50 text-sm mb-3">{tokenDialog.note}</p>
             <div className="bg-black/30 border border-white/10 rounded-lg p-3 text-xs font-mono text-indigo-200 break-all">
               {tokenDialog.url}

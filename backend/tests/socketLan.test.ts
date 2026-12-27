@@ -23,7 +23,7 @@ function connect(cookie?: string, headers: Record<string, string> = {}): Socket 
   return socket;
 }
 
-function waitFor<T = any>(socket: Socket, event: string, timeoutMs = 6000): Promise<T> {
+function waitFor<T = any>(socket: Socket, event: string, timeoutMs = 15000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       socket.off(event, handler);

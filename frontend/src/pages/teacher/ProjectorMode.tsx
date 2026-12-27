@@ -44,9 +44,15 @@ export default function ProjectorMode() {
 
   useEffect(() => {
     const socket = getSocket();
-    socket.on('connect', () => setConnected(true));
-    socket.on('disconnect', () => setConnected(false));
-    socket.emit(SOCKET_EVENTS.TEACHER_JOIN, {});
+    // Re-join on every (re)connect or the projector silently freezes.
+    const onConnect = () => {
+      setConnected(true);
+      socket.emit(SOCKET_EVENTS.TEACHER_JOIN, {});
+    };
+    const onDisconnect = () => setConnected(false);
+    if (socket.connected) onConnect();
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
 
     socket.on('teacher:current_students', (list: StudentStat[]) => {
       const map = new Map<string, StudentStat>();
@@ -74,7 +80,7 @@ export default function ProjectorMode() {
     });
 
     return () => {
-      socket.off('connect'); socket.off('disconnect');
+      socket.off('connect', onConnect); socket.off('disconnect', onDisconnect);
       socket.off('teacher:current_students');
       socket.off(SOCKET_EVENTS.VIOLATION_ALERT);
       socket.off(SOCKET_EVENTS.STUDENT_PROGRESS);

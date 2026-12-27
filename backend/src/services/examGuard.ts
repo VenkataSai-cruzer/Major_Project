@@ -157,3 +157,75 @@ export function examControlState(examId: string): ExamControlState {
     ? row.controlState
     : 'running';
 }
+
+/**
+ * Adaptive exams need at least one question at every difficulty level,
+ * otherwise a correct/wrong streak walks into an empty pool. Activation
+ * (REST status change and teacher socket Start) is refused below that.
+ */
+export function missingDifficultyLevels(examId: string): string[] {
+  const rows = db
+    .prepare('SELECT difficulty, COUNT(*) AS n FROM questions WHERE examId = ? GROUP BY difficulty')
+    .all(examId) as Array<{ difficulty: string; n: number }>;
+  const counts = new Map(rows.map((row) => [row.difficulty, Number(row.n)]));
+  return ['easy', 'medium', 'hard'].filter((level) => !counts.get(level));
+}
+
+export function examQuestionCount(examId: string): number {
+  const row = db
+    .prepare('SELECT COUNT(*) AS n FROM questions WHERE examId = ?')
+    .get(examId) as { n: number };
+  return Number(row.n);
+}
+
+/**
+ * Violation dedupe. One physical tab switch fires blur + visibility +
+ * fullscreen-exit together; counting all three sends a student straight to
+ * under_review for one incident. The DevTools size check also repeats every
+ * few seconds. Rules (server-side, based on stored violation timestamps):
+ * - focus-loss types within 5s of the last counted violation = same incident;
+ * - the same type within 10s = repeat of the same incident.
+ * Anything else is a new incident and counts normally.
+ */
+export const FOCUS_LOSS_TYPES = new Set(['TAB_SWITCH', 'WINDOW_BLUR', 'FULLSCREEN_EXIT']);
+export const VIOLATION_INCIDENT_WINDOW_MS = 5_000;
+export const VIOLATION_REPEAT_WINDOW_MS = 10_000;
+
+export function isDuplicateViolation(
+  violations: Array<{ violationType?: string; timestamp?: string; incidentId?: string }>,
+  violationType: string,
+  now = Date.now(),
+  incidentId?: string
+): boolean {
+  // One physical incident (e.g. one tab switch firing blur + visibility +
+  // fullscreen) carries one client incidentId. Dedupe on it regardless of
+  // network/server spacing: on a slow lab network those events can arrive
+  // more than the time window apart and must still count once.
+  if (incidentId && violations.some((v) => v.incidentId === incidentId)) return true;
+  const last = violations[violations.length - 1];
+  if (!last?.timestamp) return false;
+  const lastAt = Date.parse(last.timestamp);
+  if (!Number.isFinite(lastAt)) return false;
+  const age = now - lastAt;
+  if (age < 0) return false;
+  if (
+    age <= VIOLATION_INCIDENT_WINDOW_MS &&
+    FOCUS_LOSS_TYPES.has(violationType) &&
+    !!last.violationType &&
+    FOCUS_LOSS_TYPES.has(last.violationType)
+  ) {
+    return true;
+  }
+  if (age <= VIOLATION_REPEAT_WINDOW_MS && last.violationType === violationType) {
+    return true;
+  }
+  return false;
+}
+
+/** Full exam maximum: every question's points, answered or not. */
+export function examMaxMarks(examId: string): number {
+  const row = db
+    .prepare('SELECT COALESCE(SUM(points), 0) AS total FROM questions WHERE examId = ?')
+    .get(examId) as { total: number };
+  return Number(row.total) || 0;
+}

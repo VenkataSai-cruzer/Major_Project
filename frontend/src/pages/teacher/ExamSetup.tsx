@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Plus, Trash2, BookOpen, Users, Save, BarChart3 } from 'lucide-react';
@@ -27,6 +27,7 @@ interface ExamMeta {
   scheduledEndAt?: string | null;
   resultsPublished?: number;
   negativeMarking?: number;
+  revealAnswers?: number;
 }
 
 /** ISO timestamp -> value accepted by <input type="datetime-local">. */
@@ -43,27 +44,45 @@ export default function ExamSetup() {
   const navigate = useNavigate();
   const [exam, setExam] = useState<ExamMeta | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [settings, setSettings] = useState({ instructions: '', start: '', end: '', negativeMarking: '0' });
+  const [settings, setSettings] = useState({ instructions: '', start: '', end: '', negativeMarking: '0', revealAnswers: false });
   const [savingSettings, setSavingSettings] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [addingQuestion, setAddingQuestion] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [newQ, setNewQ] = useState({
     text: '', options: ['', '', '', ''], correctOption: 0,
     difficulty: 'easy' as 'easy' | 'medium' | 'hard', topic: '',
   });
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     if (!examId) return;
-    api.get(`/exam/${examId}`).then((r) => {
-      setExam(r.data);
+    try {
+      const [examRes, questionsRes] = await Promise.all([
+        api.get(`/exam/${examId}`),
+        api.get(`/questions/${examId}`),
+      ]);
+      setLoadError(null);
+      setExam(examRes.data);
       setSettings({
-        instructions: r.data.instructions ?? '',
-        start: toLocalInput(r.data.scheduledStartAt),
-        end: toLocalInput(r.data.scheduledEndAt),
-        negativeMarking: String(r.data.negativeMarking ?? 0),
+        instructions: examRes.data.instructions ?? '',
+        start: toLocalInput(examRes.data.scheduledStartAt),
+        end: toLocalInput(examRes.data.scheduledEndAt),
+        negativeMarking: String(examRes.data.negativeMarking ?? 0),
+        revealAnswers: Number(examRes.data.revealAnswers) === 1,
       });
-    });
-    api.get(`/questions/${examId}`).then((r) => setQuestions(r.data));
+      setQuestions(questionsRes.data);
+    } catch (error) {
+      // Was an unhandled rejection leaving "Loading..." + 0 questions forever.
+      const { status, message } = getApiError(error);
+      if (status !== 401 && status !== 403) {
+        setLoadError(message);
+        toast.error(message);
+      }
+    }
   }, [examId]);
+
+  useEffect(() => { load(); }, [load]);
 
   const saveSettings = async () => {
     if (!examId) return;
@@ -79,6 +98,7 @@ export default function ExamSetup() {
         scheduledStartAt: settings.start ? new Date(settings.start).toISOString() : null,
         scheduledEndAt: settings.end ? new Date(settings.end).toISOString() : null,
         negativeMarking: Number(settings.negativeMarking),
+        revealAnswers: settings.revealAnswers,
       });
       setExam((prev) => ({ ...(prev ?? { title: '', status: 'draft' }), ...res.data.exam }));
       toast.success('Examination schedule and instructions saved.');
@@ -91,19 +111,33 @@ export default function ExamSetup() {
 
   const handleAddQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (addingQuestion) return;
+    setAddingQuestion(true);
     try {
       const res = await api.post('/questions', { ...newQ, examId });
       setQuestions((prev) => [...prev, res.data]);
       setNewQ({ text: '', options: ['', '', '', ''], correctOption: 0, difficulty: 'easy', topic: '' });
       setShowAddForm(false);
       toast.success('Question added');
-    } catch { toast.error('Failed to add question'); }
+    } catch (error) {
+      toast.error(getApiError(error).message || 'Failed to add question');
+    } finally {
+      setAddingQuestion(false);
+    }
   };
 
   const handleDelete = async (qid: string) => {
-    await api.delete(`/questions/${qid}`);
-    setQuestions((prev) => prev.filter((q) => getQId(q) !== qid));
-    toast.success('Question deleted');
+    if (!qid || deletingId) return;
+    setDeletingId(qid);
+    try {
+      await api.delete(`/questions/${qid}`);
+      setQuestions((prev) => prev.filter((q) => getQId(q) !== qid));
+      toast.success('Question deleted');
+    } catch (error) {
+      toast.error(getApiError(error).message || 'Could not delete the question');
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const byDifficulty = (level: 'easy' | 'medium' | 'hard') =>
@@ -116,6 +150,12 @@ export default function ExamSetup() {
       </button>
 
       <div className="max-w-4xl mx-auto">
+        {loadError && (
+          <div role="alert" className="card mb-6 flex items-center justify-between gap-4 border-red-500/30 bg-red-500/5">
+            <p className="text-sm text-red-200">Could not load this examination: {loadError}</p>
+            <button onClick={load} className="btn-secondary shrink-0 text-sm py-2">Retry</button>
+          </div>
+        )}
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-2xl font-bold">{exam?.title || 'Loading...'}</h1>
@@ -194,6 +234,21 @@ export default function ExamSetup() {
             </p>
           </div>
 
+          <label className="mt-4 flex items-start gap-2 text-sm text-white/70">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={settings.revealAnswers}
+              onChange={(event) => setSettings({ ...settings, revealAnswers: event.target.checked })}
+            />
+            <span>
+              Show correct answer after each question (practice mode)
+              <span className="block text-xs text-white/30">
+                Off is recommended for graded exams: students see only that the answer was saved.
+              </span>
+            </span>
+          </label>
+
           <div className="flex items-center justify-between gap-3 mt-3">
             <p className="text-white/30 text-xs">
               Instructions are shown to assigned students. Schedule values are interpreted in your browser timezone.
@@ -237,7 +292,9 @@ export default function ExamSetup() {
                     </div>
                     <button
                       onClick={() => handleDelete(getQId(q))}
-                      className="text-white/20 hover:text-red-400 transition-colors flex-shrink-0"
+                      disabled={deletingId === getQId(q)}
+                      title="Delete question"
+                      className="text-white/20 hover:text-red-400 transition-colors flex-shrink-0 disabled:opacity-40"
                     >
                       <Trash2 size={15} />
                     </button>
@@ -323,7 +380,9 @@ export default function ExamSetup() {
 
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowAddForm(false)} className="btn-secondary flex-1">Cancel</button>
-                <button type="submit" className="btn-primary flex-1">Add Question</button>
+                <button type="submit" className="btn-primary flex-1" disabled={addingQuestion}>
+                  {addingQuestion ? 'Adding...' : 'Add Question'}
+                </button>
               </div>
             </form>
           </motion.div>

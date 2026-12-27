@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, BookOpen } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../../lib/api';
+import api, { getApiError } from '../../lib/api';
 
 interface Props {
   onClose: () => void;
@@ -26,8 +26,8 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
       await api.post('/exam', form);
       toast.success('Exam created!');
       onCreated();
-    } catch {
-      toast.error('Failed to create exam');
+    } catch (error) {
+      toast.error(getApiError(error).message || 'Failed to create exam');
     } finally {
       setLoading(false);
     }

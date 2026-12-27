@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -7,7 +7,8 @@ import {
   LogOut, Plus, Projector, Upload, ChevronRight, Wifi, WifiOff, Settings, BarChart3
 } from 'lucide-react';
 import { getSocket } from '../../lib/socket';
-import api from '../../lib/api';
+import api, { getApiError } from '../../lib/api';
+import ConnectionBanner from '../../components/ui/ConnectionBanner';
 import { useAuth } from '../../hooks/useAuth';
 import StudentCard from '../../components/teacher/StudentCard';
 import ViolationFeed from '../../components/teacher/ViolationFeed';
@@ -46,24 +47,39 @@ export default function TeacherDashboard() {
   const navigate = useNavigate();
   const [students, setStudents] = useState<Map<string, StudentState>>(new Map());
   const [violations, setViolations] = useState<ViolationLog[]>([]);
-  const [activeExam, setActiveExam] = useState<{ _id: string; id: string; title: string; status: string; duration: number } | null>(null);
+  const [activeExam, setActiveExam] = useState<{ _id: string; id: string; title: string; status: string; controlState?: string; duration: number } | null>(null);
   const [exams, setExams] = useState<typeof activeExam[]>([]);
   const [socketConnected, setSocketConnected] = useState(false);
   const [showCreateExam, setShowCreateExam] = useState(false);
   const [showUploadPDF, setShowUploadPDF] = useState(false);
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
+  const [examsError, setExamsError] = useState<string | null>(null);
+  // Control action sent but not yet acknowledged by the server.
+  const [controlPending, setControlPending] = useState<string | null>(null);
+  const [releasingId, setReleasingId] = useState<string | null>(null);
+  const controlTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectedExamIdRef = useRef<string | null>(null);
+  selectedExamIdRef.current = selectedExamId;
 
   // Load exams
   const loadExams = useCallback(async () => {
     try {
       const res = await api.get('/exam');
+      setExamsError(null);
       setExams(res.data);
       const active = res.data.find((e: any) => e?.status === 'active');
       if (active) {
         setActiveExam(active);
         setSelectedExamId(active._id || active.id);
       }
-    } catch { /* ignore */ }
+    } catch (error) {
+      // Never a silently empty exam list: toast + inline banner with Retry.
+      const { status, message } = getApiError(error);
+      if (status !== 401 && status !== 403) {
+        setExamsError(message);
+        toast.error(message);
+      }
+    }
   }, []);
 
   useEffect(() => { loadExams(); }, [loadExams]);
@@ -72,36 +88,46 @@ export default function TeacherDashboard() {
   useEffect(() => {
     const socket = getSocket();
 
-    socket.on('connect', () => setSocketConnected(true));
-    socket.on('disconnect', () => setSocketConnected(false));
+    // Join on every (re)connect: a reconnected socket is a new server-side
+    // socket outside the "teachers" room, so without this the dashboard
+    // silently stops receiving student/violation/control-ack events.
+    const onConnect = () => {
+      setSocketConnected(true);
+      socket.emit(SOCKET_EVENTS.TEACHER_JOIN, {});
+    };
+    const onDisconnect = () => setSocketConnected(false);
+    if (socket.connected) onConnect();
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
 
-    socket.emit(SOCKET_EVENTS.TEACHER_JOIN, {});
-
-    socket.on('teacher:current_students', (list: StudentState[]) => {
+    const onCurrentStudents = (list: StudentState[]) => {
       const map = new Map<string, StudentState>();
       list.forEach((s) => map.set(s.userId, { ...s, connected: true }));
       setStudents(map);
-    });
+    };
+    socket.on('teacher:current_students', onCurrentStudents);
 
-    socket.on(SOCKET_EVENTS.STUDENT_JOINED, (data: StudentState) => {
+    const onStudentJoined = (data: StudentState) => {
       setStudents((prev) => {
         const next = new Map(prev);
         next.set(data.userId, { ...data, connected: true });
         return next;
       });
       toast(`🎓 ${data.name} joined (System ${data.systemNo})`, { icon: '✅' });
-    });
+    };
+    socket.on(SOCKET_EVENTS.STUDENT_JOINED, onStudentJoined);
 
-    socket.on(SOCKET_EVENTS.STUDENT_DISCONNECTED, (data: { userId: string; name: string }) => {
+    const onStudentDisconnected = (data: { userId: string; name: string }) => {
       setStudents((prev) => {
         const next = new Map(prev);
         const existing = next.get(data.userId);
         if (existing) next.set(data.userId, { ...existing, connected: false });
         return next;
       });
-    });
+    };
+    socket.on(SOCKET_EVENTS.STUDENT_DISCONNECTED, onStudentDisconnected);
 
-    socket.on(SOCKET_EVENTS.VIOLATION_ALERT, (data: ViolationLog & { newViolationCount: number; newScore: number; status: string; studentId?: string }) => {
+    const onViolation = (data: ViolationLog & { newViolationCount: number; newScore: number; status: string; studentId?: string }) => {
       const logEntry: ViolationLog = {
         id: `${Date.now()}-${Math.random()}`,
         studentName: data.studentName,
@@ -125,53 +151,116 @@ export default function TeacherDashboard() {
 
       const violationLabel = data.violationType.replace(/_/g, ' ');
       toast.error(`⚠️ System ${data.systemNo} (${data.studentName}): ${violationLabel}`, { duration: 5000 });
-    });
+    };
+    socket.on(SOCKET_EVENTS.VIOLATION_ALERT, onViolation);
 
-    socket.on('teacher:security_alert', (data: { type: string; studentName: string; rollNo: string }) => {
+    const onSecurityAlert = (data: { type: string; studentName: string; rollNo: string }) => {
       toast.error(`Security alert: second window/login blocked for ${data.studentName} (${data.rollNo})`, { duration: 8000 });
-    });
+    };
+    socket.on('teacher:security_alert', onSecurityAlert);
 
-    socket.on(SOCKET_EVENTS.STUDENT_PROGRESS, (data: StudentState & { studentId: string }) => {
+    const onProgress = (data: StudentState & { studentId: string }) => {
       setStudents((prev) => {
         const next = new Map(prev);
         const existing = next.get(data.studentId);
         if (existing) next.set(data.studentId, { ...existing, ...data, connected: true });
         return next;
       });
-    });
+    };
+    socket.on(SOCKET_EVENTS.STUDENT_PROGRESS, onProgress);
+
+    // Exam control is only "done" when the server acknowledges it. Before
+    // this, Start/Pause/Resume/Stop toasted success instantly even when the
+    // server rejected the action (e.g. too few questions) or was offline.
+    const clearPending = () => {
+      if (controlTimeout.current) clearTimeout(controlTimeout.current);
+      controlTimeout.current = null;
+      setControlPending(null);
+    };
+    const onControlAck = (data: { action: string; success: boolean }) => {
+      clearPending();
+      const patch =
+        data.action === 'start'
+          ? { status: 'active', controlState: 'running' }
+          : data.action === 'pause'
+            ? { controlState: 'paused' }
+            : data.action === 'resume'
+              ? { controlState: 'running' }
+              : data.action === 'stop'
+                ? { status: 'completed', controlState: 'stopped' }
+                : null;
+      if (patch) {
+        setActiveExam((prev) => (prev ? { ...prev, ...patch } : prev));
+        setExams((prev) =>
+          prev.map((exam) =>
+            exam && (exam._id || exam.id) === selectedExamIdRef.current ? { ...exam, ...patch } : exam
+          )
+        );
+      }
+      if (data.action === 'start') toast.success('Exam started for all students');
+      else if (data.action === 'pause') toast('Exam paused', { icon: '⏸️' });
+      else if (data.action === 'resume') toast.success('Exam resumed');
+      else if (data.action === 'stop') { toast('Exam stopped', { icon: '⏹️' }); loadExams(); }
+      else if (data.action === 'force_submit') toast('Force submitted student exam', { icon: '📤' });
+    };
+    socket.on('teacher:control_ack', onControlAck);
+
+    const onControlError = (data: { code?: string; missingLevels?: string[] }) => {
+      clearPending();
+      const messages: Record<string, string> = {
+        EXAM_TOO_FEW_QUESTIONS: `Cannot start: add at least one question of each difficulty first${data.missingLevels?.length ? ` (missing: ${data.missingLevels.join(', ')})` : ''}.`,
+        TEACHER_NOT_ASSIGNED: 'You are not the assigned teacher for this exam, so this action was refused.',
+        EXAM_NOT_FOUND: 'This exam no longer exists. Refresh the exam list.',
+        INVALID_REQUEST: 'The server refused this action. Refresh and try again.',
+        FORBIDDEN: 'You do not have permission for this action.',
+      };
+      toast.error(messages[data.code || ''] || 'Exam control action failed. Please try again.', {
+        duration: 7000,
+      });
+    };
+    socket.on('control:error', onControlError);
 
     return () => {
-      socket.off('connect');
-      socket.off('disconnect');
-      socket.off('teacher:current_students');
-      socket.off(SOCKET_EVENTS.STUDENT_JOINED);
-      socket.off(SOCKET_EVENTS.STUDENT_DISCONNECTED);
-      socket.off(SOCKET_EVENTS.VIOLATION_ALERT);
-      socket.off(SOCKET_EVENTS.STUDENT_PROGRESS);
-      socket.off('teacher:security_alert');
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('teacher:current_students', onCurrentStudents);
+      socket.off(SOCKET_EVENTS.STUDENT_JOINED, onStudentJoined);
+      socket.off(SOCKET_EVENTS.STUDENT_DISCONNECTED, onStudentDisconnected);
+      socket.off(SOCKET_EVENTS.VIOLATION_ALERT, onViolation);
+      socket.off(SOCKET_EVENTS.STUDENT_PROGRESS, onProgress);
+      socket.off('teacher:security_alert', onSecurityAlert);
+      socket.off('teacher:control_ack', onControlAck);
+      socket.off('control:error', onControlError);
     };
-  }, []);
+  }, [loadExams]);
 
-  const handleExamControl = (action: string) => {
+  const sendControl = (action: string, targetStudentId?: string) => {
     if (!activeExam) { toast.error('No active exam selected'); return; }
+    if (controlPending) return;
     const socket = getSocket();
+    if (!socket.connected) {
+      toast.error('Not connected to the server. Wait for reconnection, then try again.');
+      return;
+    }
     const examId = (activeExam as any)._id || (activeExam as any).id;
-    socket.emit(SOCKET_EVENTS.EXAM_CONTROL, { action, examId });
-    if (action === 'start') toast.success('Exam started for all students');
-    else if (action === 'pause') toast('Exam paused', { icon: '⏸️' });
-    else if (action === 'resume') toast.success('Exam resumed');
-    else if (action === 'stop') { toast('Exam stopped', { icon: '⏹️' }); loadExams(); }
+    setControlPending(action);
+    socket.emit(SOCKET_EVENTS.EXAM_CONTROL, { action, examId, targetStudentId });
+    // No ack and no error within 8s = treat as failed, never spin forever.
+    controlTimeout.current = setTimeout(() => {
+      setControlPending(null);
+      toast.error('No response from the server for that action. Check the connection and try again.', {
+        duration: 7000,
+      });
+    }, 8000);
   };
 
-  const handleForceSubmit = (studentId: string) => {
-    if (!activeExam) return;
-    const socket = getSocket();
-    const examId = (activeExam as any)._id || (activeExam as any).id;
-    socket.emit(SOCKET_EVENTS.EXAM_CONTROL, { action: 'force_submit', examId, targetStudentId: studentId });
-    toast('Force submitted student exam', { icon: '📤' });
-  };
+  const handleExamControl = (action: string) => sendControl(action);
+
+  const handleForceSubmit = (studentId: string) => sendControl('force_submit', studentId);
 
   const handleRelease = async (student: StudentState) => {
+    if (releasingId) return;
+    setReleasingId(student.userId);
     try {
       await api.post(`/exam/session/${student.sessionId}/release`);
       toast.success(`${student.name} released from review`);
@@ -181,8 +270,10 @@ export default function TeacherDashboard() {
         if (existing) next.set(student.userId, { ...existing, status: 'active' });
         return next;
       });
-    } catch {
-      toast.error('Could not release this student');
+    } catch (error) {
+      toast.error(getApiError(error).message || 'Could not release this student');
+    } finally {
+      setReleasingId(null);
     }
   };
 
@@ -197,6 +288,7 @@ export default function TeacherDashboard() {
 
   return (
     <div className="min-h-screen bg-navy-950 flex flex-col">
+      <ConnectionBanner />
       {/* Header */}
       <header className="border-b border-navy-800/50 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-4">
@@ -233,6 +325,14 @@ export default function TeacherDashboard() {
       <div className="flex-1 flex overflow-hidden">
         {/* Main Content */}
         <main className="flex-1 overflow-y-auto p-6 space-y-6">
+          {examsError && (
+            <div role="alert" className="card flex items-center justify-between gap-4 border-red-500/30 bg-red-500/5">
+              <p className="text-sm text-red-200">Could not load examinations: {examsError}</p>
+              <button onClick={loadExams} className="btn-secondary shrink-0 text-sm py-2">
+                Retry
+              </button>
+            </div>
+          )}
           {/* Stats Bar */}
           <div className="grid grid-cols-4 gap-4">
             {[
@@ -289,8 +389,15 @@ export default function TeacherDashboard() {
               </select>
 
               <ExamControls
-                examStatus={activeExam?.status || 'none'}
+                examStatus={
+                  !activeExam
+                    ? 'none'
+                    : activeExam.controlState === 'paused'
+                      ? 'paused'
+                      : activeExam.status
+                }
                 onControl={handleExamControl}
+                disabled={!!controlPending || !socketConnected}
               />
 
               {activeExam && (
@@ -348,6 +455,7 @@ export default function TeacherDashboard() {
                         student={student}
                         onForceSubmit={() => handleForceSubmit(student.userId)}
                         onRelease={() => handleRelease(student)}
+                        disabled={releasingId === student.userId || controlPending === 'force_submit'}
                       />
                     </motion.div>
                   ))}
