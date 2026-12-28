@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
-  ShieldCheck, Users, UserCheck, UserX, Search, Upload, Plus, LogOut, Settings, Network,
-  RefreshCw, KeyRound, Ban, CheckCircle2, Clock, History, X, FileSpreadsheet, Mail,
+  Users, UserCheck, UserX, Search, Upload, Plus, RefreshCw, KeyRound, Ban, CheckCircle2, Clock, History, X, FileSpreadsheet, Mail,
 } from 'lucide-react';
 import api, { getApiError } from '../../lib/api';
 import { useAuth } from '../../hooks/useAuth';
 import StudentRegistryPanel from './StudentRegistryPanel';
 import BackupPanel from './BackupPanel';
 import CertificateSettingsPanel from './CertificateSettingsPanel';
+import HealthStrip from '../../components/ui/HealthStrip';
+import { PageHeader } from '../../components/ui/AppShell';
 
 type CandidateStatus = 'pending' | 'active' | 'rejected' | 'suspended';
 
@@ -61,11 +62,13 @@ const STATUS_STYLES: Record<CandidateStatus, string> = {
 
 const roleLabel = (role: string) => (role === 'admin' ? 'Administrator' : role === 'teacher' ? 'Teacher' : 'Student');
 
-export default function AdminDashboard() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+export type AdminSection = 'home' | 'people' | 'students' | 'backup' | 'certificates' | 'activity';
 
-  const [tab, setTab] = useState<'candidates' | 'registry' | 'backup' | 'certificates' | 'audit'>('candidates');
+export default function AdminDashboard({ section = 'home' }: { section?: AdminSection }) {
+  
+  
+
+  const tab = section === 'people' ? 'candidates' : section === 'students' ? 'registry' : section === 'activity' ? 'audit' : section;
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState('');
@@ -106,7 +109,7 @@ export default function AdminDashboard() {
   }, [search, statusFilter, roleFilter]);
 
   useEffect(() => {
-    if (tab !== 'candidates') return;
+    if (tab !== 'candidates' && tab !== 'home') return;
     const timer = setTimeout(loadCandidates, 250);
     return () => clearTimeout(timer);
   }, [tab, loadCandidates]);
@@ -218,102 +221,68 @@ export default function AdminDashboard() {
     }
   };
 
+  const headings: Record<AdminSection, { title: string; description: string }> = {
+    home: { title: 'Home', description: 'Set up the lab once, in order. After that, teachers run exams from their own screen.' },
+    people: { title: 'People', description: 'Teacher and student accounts. Approve new people and send account links.' },
+    students: { title: 'Students', description: 'Import the student list once by class and section. Exams pick a section; nobody re-types names.' },
+    backup: { title: 'Backup', description: 'Automatic copies of answers and results, and restore if something goes wrong.' },
+    certificates: { title: 'Certificates', description: 'College name, design and signature details printed on certificates.' },
+    activity: { title: 'Activity', description: 'Who did what, and when. Passwords and secrets are never shown here.' },
+  };
+
   return (
-    <div className="min-h-dvh bg-slate-100 flex flex-col">
-      <header className="app-header px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <ShieldCheck className="w-7 h-7 text-brand-700" />
-          <h1 className="text-xl font-bold text-slate-900">SecureAssess</h1>
-          <span className="text-slate-500 text-sm">/ Administrator</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-slate-600 text-sm hidden md:block">{user?.name}</span>
-          <button
-            onClick={() => navigate('/admin/infrastructure/overview')}
-            className="btn-secondary flex items-center gap-2 text-sm py-2"
-          >
-            <Network size={15} /> Infrastructure
-          </button>
-          <button onClick={() => navigate('/admin/account')} className="btn-secondary flex items-center gap-2 text-sm py-2">
-            <Settings size={15} /> Account
-          </button>
-          <button
-            onClick={async () => {
-              await logout();
-              window.location.assign('/admin/login');
-            }}
-            className="btn-secondary flex items-center gap-2 text-sm py-2"
-          >
-            <LogOut size={15} /> Logout
-          </button>
-        </div>
-      </header>
-
-      <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
-        {/* Stats */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[
-            { label: 'Accounts', value: stats.total, icon: Users, color: 'text-brand-700' },
-            { label: 'Pending approval', value: stats.pending, icon: Clock, color: 'text-amber-700' },
-            { label: 'Active', value: stats.active, icon: UserCheck, color: 'text-emerald-700' },
-            { label: 'Suspended / rejected', value: stats.blocked, icon: UserX, color: 'text-red-700' },
-          ].map((stat) => (
-            <div key={stat.label} className="card flex items-center gap-4">
-              <div className="w-10 h-10 rounded-lg bg-slate-50 flex items-center justify-center">
-                <stat.icon className={`w-5 h-5 ${stat.color}`} />
-              </div>
-              <div>
-                <p className="text-slate-600 text-xs">{stat.label}</p>
-                <p className="text-2xl font-bold text-slate-900">{stat.value}</p>
-              </div>
+    <main className="app-page">
+      <PageHeader eyebrow="Admin" title={headings[section].title} description={headings[section].description}
+        action={section === 'people' ? (
+          <button onClick={() => setCreateOpen(true)} className="btn-primary text-sm py-2"><Plus size={15} /> New Account</button>
+        ) : undefined} />
+      {section === 'home' && (
+        <div className="space-y-6">
+          <HealthStrip />
+          <div className="card flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Next step</p>
+              <p className="mt-1 text-lg font-bold">
+                {stats.pending > 0 ? `${stats.pending} ${stats.pending === 1 ? 'person is' : 'people are'} waiting for approval` : 'Lab setup, in order'}
+              </p>
+              <p className="mt-1 text-sm text-slate-600">
+                {stats.pending > 0 ? 'Approve them in People so they can sign in.' : 'Import students, add lab computers, then create teacher accounts.'}
+              </p>
             </div>
-          ))}
+            <Link to={stats.pending > 0 ? '/admin/people' : '/admin/students'} className="btn-primary text-sm py-2.5">
+              Continue
+            </Link>
+          </div>
+          <ol className="grid gap-3 sm:grid-cols-3" aria-label="Setup steps">
+            {[
+              ['1', 'Import students', 'Class and section list, one time', '/admin/students'],
+              ['2', 'Add lab computers', 'Enroll each student PC once', '/admin/lab'],
+              ['3', 'Create teacher accounts', 'Teachers then run exams', '/admin/people'],
+            ].map(([n, title, hint, to]) => (
+              <li key={n}>
+                <Link to={to} className="card card-interactive flex items-center gap-3 py-4">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-700 text-sm font-bold text-white">{n}</span>
+                  <span><span className="block font-semibold">{title}</span>
+                  <span className="block text-xs text-slate-600">{hint}</span></span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[
+              { label: 'People', value: stats.total, to: '/admin/people' },
+              { label: 'Waiting for approval', value: stats.pending, to: '/admin/people' },
+              { label: 'Active accounts', value: stats.active, to: '/admin/people' },
+            ].map((item) => (
+              <Link key={item.label} to={item.to} className="card card-interactive">
+                <p className="text-sm text-slate-600">{item.label}</p>
+                <p className="mt-1 text-2xl font-bold">{loading ? '…' : item.value}</p>
+              </Link>
+            ))}
+          </div>
         </div>
-
-        {/* Tabs */}
-        <div className="flex items-center gap-2 border-b border-slate-200">
-          <button
-            onClick={() => setTab('candidates')}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              tab === 'candidates' ? 'border-indigo-500 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-700'
-            }`}
-          >
-            Candidates
-          </button>
-          <button
-            onClick={() => setTab('registry')}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 transition-colors ${
-              tab === 'registry' ? 'border-indigo-500 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-700'
-            }`}
-          >
-            <Users size={14} /> Student Registry
-          </button>
-          <button
-            onClick={() => setTab('backup')}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 transition-colors ${
-              tab === 'backup' ? 'border-indigo-500 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-700'
-            }`}
-          >
-            Backup &amp; Recovery
-          </button>
-          <button
-            onClick={() => setTab('certificates')}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 transition-colors ${
-              tab === 'certificates' ? 'border-indigo-500 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-700'
-            }`}
-          >
-            Certificate Settings
-          </button>
-          <button
-            onClick={() => setTab('audit')}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 transition-colors ${
-              tab === 'audit' ? 'border-indigo-500 text-slate-900' : 'border-transparent text-slate-600 hover:text-slate-700'
-            }`}
-          >
-            <History size={14} /> Audit Log
-          </button>
-        </div>
-
+      )}
+      {section !== 'home' && (<>
         {tab === 'certificates' ? (
           <CertificateSettingsPanel />
         ) : tab === 'backup' ? (
@@ -350,9 +319,6 @@ export default function AdminDashboard() {
                 <button onClick={loadCandidates} className="btn-secondary flex items-center justify-center gap-2">
                   <RefreshCw size={15} /> Refresh
                 </button>
-                <button onClick={() => setCreateOpen(true)} className="btn-primary flex items-center justify-center gap-2">
-                  <Plus size={15} /> New Account
-                </button>
               </div>
             </div>
 
@@ -362,7 +328,7 @@ export default function AdminDashboard() {
                 <table className="w-full text-sm">
                   <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
                     <tr>
-                      <th className="text-left px-4 py-3">Candidate</th>
+                      <th className="text-left px-4 py-3">Person</th>
                       <th className="text-left px-4 py-3">Role</th>
                       <th className="text-left px-4 py-3">Status</th>
                       <th className="text-left px-4 py-3">Activation</th>
@@ -374,13 +340,13 @@ export default function AdminDashboard() {
                     {loading ? (
                       <tr>
                         <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
-                          Loading candidates...
+                          Loading people...
                         </td>
                       </tr>
                     ) : candidates.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
-                          No accounts match these filters.
+                          No people match this search. Clear the search or add a new account.
                         </td>
                       </tr>
                     ) : (
@@ -476,7 +442,7 @@ export default function AdminDashboard() {
             <form onSubmit={handleImport} className="card">
               <div className="flex items-center gap-2 mb-3">
                 <FileSpreadsheet size={16} className="text-brand-700" />
-                <h2 className="font-semibold text-slate-900">Import Candidates (CSV)</h2>
+                <h2 className="font-semibold text-slate-900">Import people from a file (CSV)</h2>
               </div>
               <p className="text-slate-600 text-xs mb-4">
                 Required columns: <span className="font-mono text-slate-700">name, rollNo</span>. Optional:{' '}
@@ -576,8 +542,7 @@ export default function AdminDashboard() {
             )}
           </div>
         )}
-      </main>
-
+      </>)}
       <AnimatePresence>
         {createOpen && (
           <CreateAccountModal
@@ -614,7 +579,7 @@ export default function AdminDashboard() {
           </Modal>
         )}
       </AnimatePresence>
-    </div>
+    </main>
   );
 }
 

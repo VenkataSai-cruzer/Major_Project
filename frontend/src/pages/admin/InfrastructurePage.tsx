@@ -178,7 +178,7 @@ export default function InfrastructurePage() {
 
   const save = async () => {
     if (!form.name.trim() || !form.cidrs.trim()) {
-      toast.error('A profile name and at least one CIDR are required.');
+      toast.error('Give a name and at least one lab network address, e.g. 192.168.1.0/24.');
       return;
     }
 
@@ -439,30 +439,30 @@ export default function InfrastructurePage() {
       <header className="app-header px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Network className="w-7 h-7 text-brand-700" />
-          <h1 className="text-xl font-bold text-slate-900">Infrastructure</h1>
+          <h1 className="text-xl font-bold text-slate-900">Lab computers &amp; settings</h1>
           <span className="text-slate-500 text-sm">/ Network policy</span>
         </div>
         <div className="flex items-center gap-3">
           <button
-            onClick={() => navigate('/admin/infrastructure/overview')}
+            onClick={() => navigate('/admin/lab')}
             className="btn-secondary flex items-center gap-2 text-sm py-2"
           >
             <LayoutDashboard size={15} /> Overview
           </button>
           <button
-            onClick={() => navigate('/admin/equipment')}
+            onClick={() => navigate('/admin/lab/equipment')}
             className="btn-secondary flex items-center gap-2 text-sm py-2"
           >
             <Router size={15} /> Equipment
           </button>
           <button
-            onClick={() => navigate('/admin/cctv')}
+            onClick={() => navigate('/admin/lab/cctv')}
             className="btn-secondary flex items-center gap-2 text-sm py-2"
           >
             <Camera size={15} /> CCTV
           </button>
           <button
-            onClick={() => navigate('/admin/server')}
+            onClick={() => navigate('/admin/lab/server')}
             className="btn-secondary flex items-center gap-2 text-sm py-2"
           >
             <Server size={15} /> Server
@@ -643,14 +643,14 @@ export default function InfrastructurePage() {
               </div>
 
               <div>
-                <label className="text-xs text-slate-600 mb-1 block">Laboratory CIDRs</label>
+                <label className="text-xs text-slate-600 mb-1 block">Lab network addresses (advanced)</label>
                 <textarea
                   className="input resize-none h-28 font-mono text-sm"
                   value={form.cidrs}
                   onChange={(event) => setForm({ ...form, cidrs: event.target.value })}
                   placeholder={'10.20.5.0/24\n10.20.6.0/24'}
                 />
-                <p className="text-slate-500 text-xs mt-1">One CIDR per line, or comma-separated.</p>
+                <p className="text-slate-500 text-xs mt-1">Which computer addresses may open exams, e.g. 192.168.1.0/24. One per line. Ask your lab in-charge if unsure.</p>
               </div>
 
               <div className="flex gap-2 pt-1">

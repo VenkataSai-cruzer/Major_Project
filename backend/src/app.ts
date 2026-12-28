@@ -29,6 +29,7 @@ import backupRoutes, { backupStatusRouter } from './routes/backup';
 import infrastructureRoutes from './infrastructure/router';
 import { authenticate, requireTeacher } from './middleware/auth';
 import { setupSocketHandlers } from './socket/handlers';
+import { simpleHealth, recordAnswerLatency } from './services/healthSimple';
 import { registerSocketServer } from './socket/state';
 
 /**
@@ -87,6 +88,15 @@ export function createApp(): express.Express {
   // Production CSRF hardening: reject state-changing browser requests from unknown origins.
   app.use(createOriginGuard(config.isProduction, config.allowedOrigins));
 
+  // Answer-save timing for the simple health view (teacher/admin).
+  app.use((req, res, next) => {
+    if (req.method === 'POST' && /^\/api\/exam\/session\/[^/]+\/answer$/.test(req.path)) {
+      const started = Date.now();
+      res.on('finish', () => { if (res.statusCode < 300) recordAnswerLatency(Date.now() - started); });
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true, limit: '2mb' }));
   app.use(cookieParser());
@@ -137,6 +147,11 @@ export function createApp(): express.Express {
       } catch { return null; } })(),
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Simple health in plain words for teacher/admin home screens.
+  app.get('/api/health/simple', authenticate, requireTeacher, (_req, res) => {
+    res.json(simpleHealth());
   });
 
   app.use('/api', (_req, res) => {

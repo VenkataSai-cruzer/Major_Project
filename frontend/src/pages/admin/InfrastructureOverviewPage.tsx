@@ -218,7 +218,7 @@ export default function InfrastructureOverviewPage() {
       <header className="app-header px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <ShieldCheck className="w-7 h-7 text-brand-700" />
-          <h1 className="text-xl font-bold text-slate-900">Infrastructure</h1>
+          <h1 className="text-xl font-bold text-slate-900">Lab computers &amp; settings</h1>
           <span className="text-slate-500 text-sm">/ Overview</span>
         </div>
         <div className="flex items-center gap-3">
@@ -233,11 +233,8 @@ export default function InfrastructureOverviewPage() {
           >
             <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} /> Refresh
           </button>
-          <button onClick={() => navigate('/admin/server')} className="btn-secondary flex items-center gap-2 text-sm py-2">
+          <button onClick={() => navigate('/admin/lab/server')} className="btn-secondary flex items-center gap-2 text-sm py-2">
             <Server size={15} /> Server
-          </button>
-          <button onClick={() => navigate('/admin')} className="btn-secondary flex items-center gap-2 text-sm py-2">
-            Admin
           </button>
         </div>
       </header>
@@ -292,7 +289,7 @@ export default function InfrastructureOverviewPage() {
                 title="Network"
                 icon={<Network size={16} className="text-brand-700" />}
                 component={overview.network}
-                onOpen={() => navigate('/admin/infrastructure')}
+                onOpen={() => navigate('/admin/lab/computers')}
               >
                 <div className="grid grid-cols-2 gap-3">
                   <Metric label="LAN enforcement" value={overview.network.enforced ? 'Active' : 'Inactive'} />
@@ -313,7 +310,7 @@ export default function InfrastructureOverviewPage() {
                 title="Laboratory computers"
                 icon={<Monitor size={16} className="text-brand-700" />}
                 component={overview.labDevices}
-                onOpen={() => navigate('/admin/infrastructure')}
+                onOpen={() => navigate('/admin/lab/computers')}
               >
                 <div className="grid grid-cols-3 gap-2">
                   <Metric label="Total" value={overview.labDevices.total} />
@@ -333,7 +330,7 @@ export default function InfrastructureOverviewPage() {
                 title="Routers and switches"
                 icon={<Router size={16} className="text-brand-700" />}
                 component={overview.equipment}
-                onOpen={() => navigate('/admin/equipment')}
+                onOpen={() => navigate('/admin/lab/equipment')}
               >
                 <div className="grid grid-cols-4 gap-2">
                   <Metric label="Total" value={overview.equipment.total} />
@@ -350,7 +347,7 @@ export default function InfrastructureOverviewPage() {
                 title="CCTV and NVR"
                 icon={<Camera size={16} className="text-brand-700" />}
                 component={overview.cctv}
-                onOpen={() => navigate('/admin/cctv')}
+                onOpen={() => navigate('/admin/lab/cctv')}
               >
                 <div className="grid grid-cols-4 gap-2">
                   <Metric label="Total" value={overview.cctv.total} />
@@ -367,7 +364,7 @@ export default function InfrastructureOverviewPage() {
                 title="Central server"
                 icon={<Activity size={16} className="text-brand-700" />}
                 component={overview.server}
-                onOpen={() => navigate('/admin/server')}
+                onOpen={() => navigate('/admin/lab/server')}
               >
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <Metric label="CPU" value={overview.server.cpuPercent === null ? '—' : `${overview.server.cpuPercent}%`} />
@@ -384,7 +381,7 @@ export default function InfrastructureOverviewPage() {
               </SectionCard>
 
               <SectionCard
-                title="Infrastructure audit"
+                title="Lab settings activity"
                 icon={<History size={16} className="text-brand-700" />}
                 component={overview.audit}
                 onOpen={() => navigate('/admin')}

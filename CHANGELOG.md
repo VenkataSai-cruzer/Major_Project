@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — feat/load-edge-ux
+
+### Added
+- **Batched launch**: student PCs released 10 at a time (~1s gap,
+  configurable); double Launch idempotent; Retry only failed/offline PCs.
+- **Load test** `npm run test:load`: 70 and 120 students answering at
+  once, latency p50/p95/max, zero lost answers (docs/LOAD-TEST.md).
+- **Plain-words health** on teacher/admin home: computers online,
+  students writing, last backup, answers saving fast/okay/slow.
+
+### Changed
+- **Real-app page order**: teacher/admin restructured from stacked
+  dashboards into ordered multi-page apps with a shared sidebar.
+  Teacher: Home, Exams, Question Bank, Students, Settings; exam steps
+  1 Prepare, 2 Launch, 3 Monitor, 4 Results as separate pages with a
+  step bar and Back/Next. Admin: Home, People, Students, Lab Computers,
+  Backup, Certificates, Activity, Settings. Old URLs redirect.
+- Device/agent token verification SHA-256 instead of bcrypt per request
+  (legacy hashes auto-upgrade); throttled lastSeen/lease writes;
+  SQLite WAL tuning. Migration 027 (launch batching, additive).
+- **One neat application UX**: teacher flow 1 Prepare, 2 Launch,
+  3 Monitor, 4 Results; plain labels; duplicate cards/buttons removed;
+  admin plain tabs + setup order; advanced settings grouped.
+
 ## Unreleased — chore/package-health
 
 ### Changed

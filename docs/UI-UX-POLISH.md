@@ -31,6 +31,27 @@ keep their old values so existing sessions are not broken.
   option hover no longer scales the answer.
   Nothing animates in a way that delays answering or hides an error.
 
+## Real-app page order (not everything on one page)
+
+Teacher and admin are proper multi-page apps with the same sidebar shell.
+Each page is focused, has one primary action, and is deep-linkable.
+Old links redirect to the same page in the new order.
+
+**Teacher:** Home (next step + lab status) -> Exams -> exam steps in
+order: **1 Prepare** (questions & settings, then Students & seats) ->
+**2 Launch** (open on student computers, identity approval) ->
+**3 Monitor** (students, warnings, pause/stop) -> **4 Results**
+(generate, publish, PDFs, certificates ZIP). Question Bank, Students
+and Settings are separate pages. The step bar on every exam page shows
+where you are, with Back/Next.
+
+**Admin:** Home (setup order + next step) -> People -> Students ->
+Lab Computers (computers, server, equipment, CCTV under it) -> Backup
+-> Certificates -> Activity -> Settings.
+
+**Student:** Lobby -> Exam -> Completed. No navigation, no login,
+no mention of any other sign-in.
+
 ## Still pending (balance list, not done here)
 
 1. Windows pilot PC: Lab Agent + Safe Exam Browser on one real lab PC,
@@ -42,10 +63,24 @@ keep their old values so existing sessions are not broken.
    upload with topic/week.
 3. Dependency health: multer 1.x upgrade, remove unused packages
    (mongoose/connect-mongo/express-session), uuid update, ESLint/Prettier.
-4. Load test with 60–120 students before a real graded exam.
+4. ~~Load test~~ Done: `npm run test:load`, 70/120 students, see docs/LOAD-TEST.md.
 5. Certificate college logo + signature image upload.
 6. README/docs final sync (Node version, structure) and version tag.
 7. E2E in CI (workflow file must be edited by the repo owner; the GitHub
    App has no Workflows permission).
 8. Lab facts still unknown: IP range, fixed vs DHCP addresses, college
    permission for agent/SEB install, server extra PC or one of the 70.
+
+## One neat application (2026-12-28)
+
+Teacher home is one flow in order: **1 Prepare, 2 Launch, 3 Monitor,
+4 Results**, with a plain-words status strip (computers online, students
+writing, answers backup, answers saving fast/okay/slow). One primary
+button in the header (New exam); big-screen/account moved to the footer.
+Admin home shows the one-time setup order, then plain tabs: People,
+Students, Backup, Certificates, Activity; lab computers and advanced
+network settings live under "Lab computers & settings" with plain
+explanations. Duplicate stat cards and duplicate retry buttons removed.
+Labels a non-technical teacher understands: Students & seats, Questions
+& settings, Warnings, Add questions from PDF. Inside stays complex;
+the app does not look heavy.

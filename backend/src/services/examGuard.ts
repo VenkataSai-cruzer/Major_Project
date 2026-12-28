@@ -115,9 +115,18 @@ export function claimLease(
     }
   }
   const socketId = options.socketId ?? session.leaseSocketId ?? null;
-  db.prepare(
-    'UPDATE exam_sessions SET leaseAuthSessionId = ?, leaseSocketId = ?, leaseExpiresAt = ? WHERE id = ?'
-  ).run(authSessionId, socketId, now + LEASE_TTL_MS, session.id);
+  // Skip the write when the same owner already holds a fresh lease:
+  // every answer was paying a WAL write just to extend its own lease.
+  const alreadyMine =
+    session.leaseAuthSessionId === authSessionId &&
+    session.leaseSocketId === socketId &&
+    Number(session.leaseExpiresAt || 0) - now > 15_000;
+  if (!alreadyMine) {
+    db.prepare(
+      'UPDATE exam_sessions SET leaseAuthSessionId = ?, leaseSocketId = ?, leaseExpiresAt = ? WHERE id = ?'
+    ).run(authSessionId, socketId, now + LEASE_TTL_MS, session.id);
+    session.leaseExpiresAt = now + LEASE_TTL_MS;
+  }
   session.leaseAuthSessionId = authSessionId;
   session.leaseSocketId = socketId;
   session.leaseExpiresAt = now + LEASE_TTL_MS;

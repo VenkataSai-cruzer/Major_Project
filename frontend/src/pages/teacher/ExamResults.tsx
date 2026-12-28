@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import ExamStepNav from '../../components/teacher/ExamStepNav';
 import {
   ArrowLeft,
   BarChart3,
@@ -292,7 +293,7 @@ export default function ExamResults() {
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh
           </button>
           <button
-            onClick={() => navigate(`/teacher/exam/${examId}`)}
+            onClick={() => navigate(`/teacher/exam/${examId}/prepare`)}
             className="btn-secondary flex items-center gap-2 text-sm py-2"
           >
             <ArrowLeft size={15} /> Questions
@@ -300,7 +301,8 @@ export default function ExamResults() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
+      <main className="app-page">
+        {examId && <ExamStepNav examId={examId} current="results" examTitle={data?.exam?.title} />}
         {loading && !data ? (
           <p className="text-slate-500 text-sm py-16 text-center">Loading results...</p>
         ) : !data ? (

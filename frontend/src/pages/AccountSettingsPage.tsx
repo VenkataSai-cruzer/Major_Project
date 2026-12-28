@@ -43,8 +43,8 @@ export default function AccountSettingsPage() {
   };
 
   return (
-    <div className="min-h-screen p-6">
-      <div className="max-w-xl mx-auto">
+    <main className="app-page">
+      <div className="max-w-xl">
         <button
           onClick={() => navigate(home)}
           className="flex items-center gap-2 text-slate-600 hover:text-slate-900 mb-6 transition-colors"
@@ -129,6 +129,6 @@ export default function AccountSettingsPage() {
           </div>
         </motion.div>
       </div>
-    </div>
+    </main>
   );
 }

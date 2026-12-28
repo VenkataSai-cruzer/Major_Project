@@ -38,6 +38,7 @@ test('full exam flow end to end', async ({ browser }) => {
 
   // ── Admin login + create teacher ──────────────────────────────────────
   await login(admin, '/admin/login', 'Admin ID or email', 'ADM001', 'Cedar!Quilt2027', 'Sign In');
+  await admin.getByRole('link', { name: 'People', exact: true }).click();
   await expect(admin.getByRole('button', { name: /New Account/ })).toBeVisible();
   await admin.getByRole('button', { name: /New Account/ }).click();
   await admin.locator('select').filter({ hasText: 'Teacher / Proctor' }).selectOption('teacher');
@@ -88,21 +89,22 @@ test('full exam flow end to end', async ({ browser }) => {
   await teacher.getByRole('button', { name: 'Update Password' }).click();
   await expect(teacher.getByText(/password.*(updated|changed)/i).first()).toBeVisible();
   await teacher.goto('/teacher');
-  await expect(teacher.getByRole('button', { name: /New Exam/ })).toBeVisible();
+  await expect(teacher.getByRole('button', { name: /New exam/i })).toBeVisible();
 
   // ── Teacher creates exam ──────────────────────────────────────────────
-  await teacher.getByRole('button', { name: /New Exam/ }).click();
+  await teacher.getByRole('button', { name: /New exam/i }).click();
   await teacher.getByPlaceholder('e.g. Computer Networks Mid-Term').fill(EXAM_TITLE);
   await teacher.locator('form input[type="number"]').nth(1).fill('5'); // violation threshold
   await teacher.getByRole('button', { name: 'Create Exam' }).press('Enter');
   await expect(teacher.getByText('Exam created!')).toBeVisible();
 
-  // Select it and open setup
-  const examSelect = teacher.locator('select').filter({ hasText: 'Select an exam' });
-  await expect(examSelect.locator('option', { hasText: EXAM_TITLE })).toHaveCount(1);
-  const examValue = await examSelect.locator('option', { hasText: EXAM_TITLE }).getAttribute('value');
-  await examSelect.selectOption(examValue!);
-  await teacher.getByRole('button', { name: /View/ }).click();
+  // Exams page -> this exam -> 1 Prepare (Questions & settings)
+  await teacher.getByRole('link', { name: 'Exams', exact: true }).click();
+  const examRow = teacher.locator('tr').filter({ hasText: EXAM_TITLE });
+  await expect(examRow).toBeVisible();
+  const prepareHref = await examRow.getByRole('link', { name: /1 Prepare/ }).getAttribute('href');
+  const examValue = prepareHref!.split('/')[3];
+  await examRow.getByRole('link', { name: /1 Prepare/ }).click();
   await expect(teacher.getByRole('heading', { name: EXAM_TITLE })).toBeVisible();
 
   // ── Add one question per difficulty (correct = option B) ─────────────
@@ -123,7 +125,7 @@ test('full exam flow end to end', async ({ browser }) => {
   await expect(teacher.getByText('3 questions total')).toBeVisible();
 
   // ── Assign student ────────────────────────────────────────────────────
-  await teacher.getByRole('button', { name: 'Candidates' }).click();
+  await teacher.getByRole('button', { name: /Students & seats/ }).click();
   await expect(teacher.getByText('Test Student')).toBeVisible();
   await teacher.locator('label').filter({ hasText: 'Test Student' }).locator('input[type="checkbox"]').check();
   await teacher.getByRole('button', { name: /Assign 1/ }).click();
@@ -134,12 +136,11 @@ test('full exam flow end to end', async ({ browser }) => {
   await expect(teacher.getByText(STUDENT.rollNo).first()).toBeVisible();
   await teacher.getByRole('button', { name: /Approve identity/ }).first().click();
   await expect(teacher.getByText(/approved/i).first()).toBeVisible();
-  await teacher.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await teacher.getByRole('button', { name: /Next: Launch/ }).click();
 
   // ── Student lobby: no login, details automatic, Start OFF ────────────
   await student.goto('/');
-  const select2 = teacher.locator('select').filter({ hasText: 'Select an exam' });
-  await select2.selectOption(examValue!);
+  await expect(teacher).toHaveURL(new RegExp(`/teacher/exam/${examValue}/launch`));
   await teacher.getByRole('button', { name: /Launch exam/ }).click();
   await expect(student.getByText('Test Student')).toBeVisible({ timeout: 20_000 });
   await expect(student.getByText(/Waiting for teacher to start/)).toBeVisible();
@@ -172,7 +173,8 @@ test('full exam flow end to end', async ({ browser }) => {
   await student.reload();
   await expect(student.getByText(/E2E medium question/)).toBeVisible();
 
-  // Teacher pause -> student sees paused screen; resume -> back
+  // Teacher Monitor page: pause -> student sees paused screen; resume -> back
+  await teacher.getByRole('link', { name: /3 Monitor/ }).first().click();
   await teacher.getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(student.getByRole('heading', { name: 'Exam paused' })).toBeVisible();
   await teacher.getByRole('button', { name: 'Resume', exact: true }).click();

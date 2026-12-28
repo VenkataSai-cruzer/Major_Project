@@ -26,7 +26,7 @@ test('lab enrollment + registry + seating + identity approval + start', async ({
   admin.on('dialog', (d) => d.accept());
 
   await login(admin, '/admin/login', 'Admin ID or email', 'ADM001', 'Cedar!Quilt2027', 'Sign In');
-  await expect(admin.getByRole('button', { name: /Infrastructure/ })).toBeVisible();
+  await expect(admin.getByRole('link', { name: /Lab Computers/ })).toBeVisible();
 
   // Registry import once (API), teacher + exam (API setup).
   const registry = await adminCtx.request.post('/api/admin/students/import-registry', {
@@ -43,7 +43,7 @@ test('lab enrollment + registry + seating + identity approval + start', async ({
   expect(teacherRes.ok(), await teacherRes.text()).toBeTruthy();
 
   // Bulk-create 3 PCs by clicking admin UI.
-  await admin.getByRole('button', { name: /Infrastructure/ }).click();
+  await admin.getByRole('link', { name: /Lab Computers/ }).click();
   await admin.locator('section, div').filter({ has: admin.getByRole('heading', { name: 'Laboratory computers' }) }).getByRole('button', { name: 'Open' }).first().click();
   await expect(admin.getByText('Create a whole lab')).toBeVisible();
   await admin.getByPlaceholder('Lab A', { exact: true }).fill('E2E Lab');
@@ -86,7 +86,7 @@ test('lab enrollment + registry + seating + identity approval + start', async ({
   expect(fromSections.ok(), await fromSections.text()).toBeTruthy();
 
   // Teacher UI: assign seats (roll mode) + approve identity.
-  await teacher.goto(`/teacher/exam/${examId}/candidates`);
+  await teacher.goto(`/teacher/exam/${examId}/prepare/students`);
   await expect(teacher.getByText(/seating/i).first()).toBeVisible();
   await teacher.locator('#seating-lab-room').fill('E2E Lab');
   await teacher.getByRole('button', { name: /Assign seats|Re-assign seats/ }).click();

@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { randomUUID as uuid } from 'node:crypto';
 import db from '../../db/database';
-import { hashPassword } from '../../services/passwords';
+import { hashDeviceCredential } from '../../services/deviceCredential';
 import { normalizeIp, parseIp } from '../../utils/cidr';
 import type { DeviceRow, DeviceSummary } from '../../services/deviceIdentity';
 import { toDeviceSummary } from '../../services/deviceIdentity';
@@ -105,7 +105,7 @@ export async function createDevice(input: DeviceInput, actorId: string): Promise
   const credential = normalizeCredential(input.credential);
   assertDeviceIdAvailable(value.deviceId);
 
-  const credentialHash = await hashPassword(credential);
+  const credentialHash = hashDeviceCredential(credential);
   const id = uuid();
 
   try {
@@ -165,7 +165,7 @@ export async function rotateDeviceCredential(id: string, input: DeviceInput): Pr
   if (!row) throw new DeviceError('NOT_FOUND', 'Computer not found.', 404);
 
   const credential = normalizeCredential(input.credential);
-  const credentialHash = await hashPassword(credential);
+  const credentialHash = hashDeviceCredential(credential);
 
   db.prepare(
     `UPDATE lab_devices
@@ -307,7 +307,7 @@ export async function redeemEnrollmentCode(codeValue: unknown, ip: string | null
   }
 
   const credential = crypto.randomBytes(32).toString('hex');
-  const credentialHash = await hashPassword(credential);
+  const credentialHash = hashDeviceCredential(credential);
   db.prepare(
     `UPDATE lab_devices
         SET credentialHash = ?, credentialVersion = credentialVersion + 1,

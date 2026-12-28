@@ -24,7 +24,7 @@ test('teacher launch -> identity screen, no start -> teacher Start -> student st
   admin.on('dialog', (d) => d.accept());
 
   await login(admin, '/admin/login', 'Admin ID or email', 'ADM001', 'Cedar!Quilt2027', 'Sign In');
-  await expect(admin.getByRole('button', { name: /Infrastructure/ })).toBeVisible();
+  await expect(admin.getByRole('link', { name: /Lab Computers/ })).toBeVisible();
 
   const registry = await adminCtx.request.post('/api/admin/students/import-registry', {
     data: { csvText: 'registeredNumber,name,classYear,section,department\nLNCH001,Launch Student,3,B,CSE\n' },
@@ -73,7 +73,7 @@ test('teacher launch -> identity screen, no start -> teacher Start -> student st
   expect(fromSections.ok(), await fromSections.text()).toBeTruthy();
 
   // Seating + identity approval (teacher UI clicks).
-  await teacher.goto(`/teacher/exam/${examId}/candidates`);
+  await teacher.goto(`/teacher/exam/${examId}/prepare/students`);
   await expect(teacher.getByText(/seating/i).first()).toBeVisible();
   await teacher.locator('#seating-lab-room').fill('Launch Lab');
   await teacher.getByRole('button', { name: /Assign seats|Re-assign seats/ }).click();
@@ -85,9 +85,8 @@ test('teacher launch -> identity screen, no start -> teacher Start -> student st
   await student.goto('/');
   await expect(student.getByText(/Waiting for seat assignment|Waiting for teacher to start/).first()).toBeVisible({ timeout: 20_000 });
 
-  // Teacher dashboard: select exam, click Launch exam.
-  await teacher.goto('/teacher');
-  await teacher.locator('select').first().selectOption(examId);
+  // Teacher Launch page for this exam: click Launch exam.
+  await teacher.goto(`/teacher/exam/${examId}/launch`);
   await teacher.getByRole('button', { name: /Launch exam/ }).click();
 
   // Student PC: identity + exam details, and NO Start button yet.

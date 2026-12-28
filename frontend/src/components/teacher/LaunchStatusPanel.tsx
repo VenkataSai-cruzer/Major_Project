@@ -32,11 +32,6 @@ export default function LaunchStatusPanel({ status, loading, error, onRetryLaunc
           <button onClick={onRefresh} disabled={loading} className="btn-secondary flex items-center gap-1.5 text-sm py-1.5 disabled:opacity-50">
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
           </button>
-          {status?.launched && !status.started && (
-            <button onClick={onRetryLaunch} disabled={disabled} className="btn-secondary text-sm py-1.5 disabled:opacity-50">
-              Retry launch
-            </button>
-          )}
         </div>
       </div>
 
@@ -81,7 +76,7 @@ export default function LaunchStatusPanel({ status, loading, error, onRetryLaunc
             <p className="mb-3 flex items-start gap-2 text-sm text-amber-800">
               <MonitorX size={16} className="mt-0.5 shrink-0" />
               {status.offlineCount} PC(s) are not launched yet. PCs with the Lab Agent online open
-              automatically; for the rest, ask those students to open the Exam page, then press Retry launch.
+              automatically; for the rest, ask those students to open the Exam page, then press Retry launch above.
             </p>
           )}
           <div className="max-h-64 overflow-y-auto">

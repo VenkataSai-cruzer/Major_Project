@@ -124,7 +124,7 @@ describe('Laboratory computer inventory', () => {
       .prepare('SELECT credentialHash FROM lab_devices WHERE deviceId = ?')
       .get(created.deviceId) as { credentialHash: string };
     assert.notEqual(row.credentialHash, created.credential);
-    assert.match(row.credentialHash, /^\$2/);
+    assert.match(row.credentialHash, /^sha256:[a-f0-9]{64}$/, 'high-entropy device token stored as SHA-256, not bcrypt (load)');
   });
 
   it('rejects duplicate device IDs and invalid enrollment fields', async () => {

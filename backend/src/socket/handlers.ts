@@ -34,7 +34,8 @@ import {
   unregisterPresence,
   updatePresenceExam,
 } from '../services/launch';
-import { queueCloseForExam, queueLaunchForExam } from '../services/agent';
+import { launchBatchConfig, queueCloseForExam, queueLaunchForExam } from '../services/agent';
+import { recordAnswerLatency } from '../services/healthSimple';
 import {
   SEB_REQUIRED_MESSAGE,
   sebGateForExam,
@@ -398,15 +399,31 @@ export function setupSocketHandlers(io: Server): void {
             `UPDATE exams SET status = 'active', launchedAt = COALESCE(launchedAt, ?), launchedBy = ? WHERE id = ?`
           ).run(new Date().toISOString(), user.id, examId);
           const launchedExam = db.prepare('SELECT * FROM exams WHERE id = ?').get(examId) as any;
+          // Batched + idempotent: open pages are released in small groups
+          // (default 10, ~1s apart) so 70 PCs do not hit the server in the
+          // same second. PCs that already acked are skipped, so a double
+          // Launch click / Retry only reaches PCs not yet launched.
+          const acked = new Set(
+            (db.prepare('SELECT studentId FROM exam_launch_acks WHERE examId = ?').all(examId) as any[])
+              .map((r) => r.studentId)
+          );
+          const targets = allPresence().filter(
+            (entry) => isEligibleStudent(examId, entry.userId) && !acked.has(entry.userId)
+          );
+          const { batchSize, gapMs } = launchBatchConfig();
           let sent = 0;
-          for (const entry of allPresence()) {
-            if (!isEligibleStudent(examId, entry.userId)) continue;
-            io.to(entry.socketId).emit(
-              SOCKET_EVENTS.EXAM_LAUNCH,
-              launchStateForStudent(launchedExam, entry.userId, entry.deviceDbId)
-            );
+          targets.forEach((entry, index) => {
+            const delay = Math.floor(index / batchSize) * gapMs;
+            const send = () => {
+              io.to(entry.socketId).emit(
+                SOCKET_EVENTS.EXAM_LAUNCH,
+                launchStateForStudent(launchedExam, entry.userId, entry.deviceDbId)
+              );
+              io.to('teachers').emit(SOCKET_EVENTS.LAUNCH_STATUS, launchStatus(launchedExam));
+            };
+            if (delay === 0) send(); else setTimeout(send, delay).unref?.();
             sent += 1;
-          }
+          });
           // Lab Agent PCs get a queued launch command too, so the exam
           // window opens even when the browser was closed. Acks/errors come
           // back per PC in launch status; nothing is assumed launched.
@@ -849,6 +866,7 @@ export function setupSocketHandlers(io: Server): void {
       });
 
       socket.on(SOCKET_EVENTS.ANSWER_SUBMIT, (data: any) => {
+        const answerStartedAt = Date.now();
         const sdata = connectedStudents.get(socket.id);
         if (!sdata) return;
         if (!guardStudentNetwork(socket, SOCKET_EVENTS.ANSWER_SUBMIT)) return;
@@ -919,6 +937,7 @@ export function setupSocketHandlers(io: Server): void {
           session.id
         );
 
+        recordAnswerLatency(Date.now() - answerStartedAt);
         const revealAnswers = !!examConfig?.revealAnswers;
         socket.emit('exam:answer_result', {
           isCorrect,
