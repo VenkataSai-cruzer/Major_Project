@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Monitor, AlertTriangle, CheckCircle, XCircle, Send, ArrowRightLeft } from 'lucide-react';
+import { Monitor, AlertTriangle, CheckCircle, Send, ArrowRightLeft } from 'lucide-react';
 import DifficultyBadge from '../ui/DifficultyBadge';
 import { clsx } from 'clsx';
 

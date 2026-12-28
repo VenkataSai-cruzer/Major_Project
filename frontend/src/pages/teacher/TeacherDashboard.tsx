@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
-  ShieldCheck, Monitor, Users, AlertTriangle, Play, Pause, Square,
+  ShieldCheck, Monitor, Users, AlertTriangle,
   LogOut, Plus, Projector, Upload, ChevronRight, Wifi, WifiOff, Settings, BarChart3
 } from 'lucide-react';
 import { getSocket } from '../../lib/socket';
@@ -47,7 +47,7 @@ interface ViolationLog {
 }
 
 export default function TeacherDashboard() {
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
   const navigate = useNavigate();
   const [students, setStudents] = useState<Map<string, StudentState>>(new Map());
   const [violations, setViolations] = useState<ViolationLog[]>([]);

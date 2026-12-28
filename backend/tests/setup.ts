@@ -29,7 +29,6 @@ process.env.CCTV_PROBE_TIMEOUT_MS = '250';
 process.on('exit', () => {
   // Close the SQLite handle before deleting the file so Windows can release it.
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const databaseModule = require('../src/db/database');
     const handle = databaseModule.db || databaseModule.default;
     if (handle && handle.open) handle.close();

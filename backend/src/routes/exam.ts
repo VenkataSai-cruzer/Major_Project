@@ -11,7 +11,7 @@ import {
   expireSessionIfNeeded,
 } from '../services/examTiming';
 import { canManageExam } from '../services/examAccess';
-import { bindSessionDevice, claimLease, ensureServedQuestion, sessionDeviceMismatch, examControlState, examMaxMarks, examQuestionCount, isEligibleStudent, missingDifficultyLevels, refreshLease, setServedQuestion } from '../services/examGuard';
+import { bindSessionDevice, claimLease, ensureServedQuestion, sessionDeviceMismatch, examControlState, examMaxMarks, examQuestionCount, isEligibleStudent, missingDifficultyLevels, setServedQuestion } from '../services/examGuard';
 import { getNextQuestion, nextLevelAfterAnswer } from '../services/adaptiveEngine';
 import { checkSeatGate, moveSeatAssignment } from '../services/seating';
 import { isLaunchedNotStarted, launchStateForStudent, launchStatus } from '../services/launch';

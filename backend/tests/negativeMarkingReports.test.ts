@@ -2,7 +2,7 @@ import './setup';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
-import { v4 as uuid } from 'uuid';
+import { randomUUID as uuid } from 'node:crypto';
 import { createApp } from '../src/app';
 import { db, loginAgent, seedExam, seedQuestion, seedSession, seedUser } from './helpers';
 
@@ -147,7 +147,7 @@ describe('Department batch assignment', () => {
       .prepare(
         "SELECT metadata FROM audit_logs WHERE eventType = 'EXAM_CANDIDATES_ASSIGNED' AND metadata LIKE ? LIMIT 1"
       )
-      .get('%\"scope\":\"department\"%') as { metadata: string } | undefined;
+      .get('%"scope":"department"%') as { metadata: string } | undefined;
     assert.ok(audit);
     const metadata = JSON.parse(audit!.metadata);
     assert.equal(metadata.department, 'ECE');

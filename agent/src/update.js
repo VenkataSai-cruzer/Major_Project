@@ -14,7 +14,7 @@
  * a code signature. The bundle is only ever fetched from the enrolled lab
  * server with the device credential, over the lab LAN.
  */
-const crypto = require('crypto');
+const nodeCrypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -38,7 +38,7 @@ function compareVersions(a, b) {
 }
 
 function bundleHash(files) {
-  return crypto.createHash('sha256').update(JSON.stringify(files)).digest('hex');
+  return nodeCrypto.createHash('sha256').update(JSON.stringify(files)).digest('hex');
 }
 
 /** Validate a downloaded bundle before anything is written. */

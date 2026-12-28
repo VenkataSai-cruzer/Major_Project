@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import ReactConfetti from 'react-confetti';
-import { Trophy, Download, Home, ShieldCheck, AlertTriangle, TrendingUp } from 'lucide-react';
+import { Trophy, Download, Home, ShieldCheck, AlertTriangle } from 'lucide-react';
 import api, { getApiError, getBlobApiError } from '../../lib/api';
 import DifficultyBadge from '../../components/ui/DifficultyBadge';
 

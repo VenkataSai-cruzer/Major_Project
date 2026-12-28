@@ -13,7 +13,7 @@ import { hashPassword } from '../services/passwords';
 import { createAccountToken } from '../services/tokens';
 import { importStudentsCsv } from '../services/studentImport';
 import { certificateSettings, updateCertificateSettings } from '../services/results';
-import type { AuthenticatedUser, AccountStatus, UserRole } from '../lib/types';
+import type { AccountStatus, UserRole } from '../lib/types';
 
 const router = Router();
 

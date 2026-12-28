@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { v4 as uuid } from 'uuid';
+import { randomUUID as uuid } from 'node:crypto';
 import type { Express } from 'express';
 import db from '../src/db/database';
 import { hashPassword } from '../src/services/passwords';

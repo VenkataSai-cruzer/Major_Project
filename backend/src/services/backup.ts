@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { v4 as uuid } from 'uuid';
+import { randomUUID as uuid } from 'node:crypto';
 import db, { DB_FILE } from '../db/database';
 import { logAudit } from './audit';
 import { getSocketServer } from '../socket/state';
