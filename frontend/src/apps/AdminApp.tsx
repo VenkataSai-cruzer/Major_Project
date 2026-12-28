@@ -3,6 +3,7 @@ import { PublicOnly, ProtectedRoute } from '../components/RouteGuards';
 import PageTransition from '../components/ui/PageTransition';
 import { AdminShell } from '../components/ui/AppShell';
 import AdminLoginPage from '../pages/AdminLoginPage';
+import FirstRunSetupPage from '../pages/FirstRunSetupPage';
 import AccountSettingsPage from '../pages/AccountSettingsPage';
 import AdminDashboard from '../pages/admin/AdminDashboard';
 import InfrastructurePage from '../pages/admin/InfrastructurePage';
@@ -26,6 +27,7 @@ export default function AdminApp() {
   return (
     <PageTransition>
     <Routes>
+      <Route path="/admin/setup" element={<FirstRunSetupPage />} />
       <Route path="/admin/login" element={<PublicOnly><AdminLoginPage /></PublicOnly>} />
       <Route path="/admin" element={admin(<AdminDashboard section="home" />)} />
       <Route path="/admin/people" element={admin(<AdminDashboard section="people" />)} />

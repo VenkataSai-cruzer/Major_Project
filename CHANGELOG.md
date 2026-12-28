@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — feat/installers
+
+### Added
+- **One-click Windows installers** (NSIS): `SecureAssess-Server-Setup.exe`
+  (app + bundled Node runtime, auto-start, firewall, Teacher/Admin
+  shortcuts, health check, data in ProgramData kept on update/uninstall)
+  and `SecureAssess-Student-Setup.exe` (Lab Agent auto-start, one-time code
+  connection with retry, optional silent Safe Exam Browser install).
+  Build: `scripts/build-installers.ps1`; guide: docs/INSTALLERS.md
+  (includes GitHub Actions snippet for the owner to add manually).
+- **First-run setup wizard**: fresh install has no admin and no default
+  password; wizard creates the college + administrator once, then locks.
+- **Update manifest**: `GET /api/version` + release-manifest.json with
+  SHA-256 checksums (installer/update-manifest.schema.json).
+
 ## Unreleased — feat/load-edge-ux
 
 ### Added

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
-import { getApiError } from '../lib/api';
+import api, { getApiError } from '../lib/api';
 import AuthShell from '../components/ui/AuthShell';
 
 export default function AdminLoginPage() {
@@ -14,10 +14,14 @@ export default function AdminLoginPage() {
   const [searchParams] = useSearchParams();
 
   useEffect(() => {
+    // Fresh install: no administrator yet -> first-run setup wizard.
+    api.get<{ needsSetup: boolean }>('/setup/status')
+      .then(({ data }) => { if (data.needsSetup) navigate('/admin/setup', { replace: true }); })
+      .catch(() => { /* server unreachable: sign-in form shows the error on submit */ });
     if (searchParams.get('expired') === '1') {
       toast.error('Your session expired. Sign in again.');
     }
-  }, [searchParams]);
+  }, [searchParams, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
