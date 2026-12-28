@@ -49,10 +49,10 @@ export default tseslint.config(
     },
   },
   {
-    files: ['agent/**/*.js'],
+    files: ['agent/**/*.js', 'scripts/**/*.mjs'],
     languageOptions: {
       globals: { ...globals.node },
-      sourceType: 'commonjs',
+      sourceType: 'module',
     },
     rules: {
       'no-console': 'off',

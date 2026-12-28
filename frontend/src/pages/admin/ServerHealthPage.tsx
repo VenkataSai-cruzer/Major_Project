@@ -192,7 +192,7 @@ export default function ServerHealthPage() {
             <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} /> Refresh
           </button>
           <button
-            onClick={() => navigate('/admin/infrastructure/overview')}
+            onClick={() => navigate('/admin/lab')}
             className="btn-secondary flex items-center gap-2 text-sm py-2"
           >
             <ArrowLeft size={15} /> Overview

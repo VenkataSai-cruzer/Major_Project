@@ -196,7 +196,7 @@ export default function EquipmentPage() {
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh
           </button>
           <button
-            onClick={() => navigate('/admin/infrastructure')}
+            onClick={() => navigate('/admin/lab/computers')}
             className="btn-secondary flex items-center gap-2 text-sm py-2"
           >
             <ArrowLeft size={15} /> Infrastructure

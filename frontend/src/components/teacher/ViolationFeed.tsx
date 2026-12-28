@@ -41,8 +41,8 @@ export default function ViolationFeed({ violations }: { violations: ViolationLog
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-slate-500 p-6 gap-3">
         <Shield className="w-10 h-10 opacity-30" />
-        <p className="text-sm">No violations detected</p>
-        <p className="text-xs text-center">All students are following exam rules</p>
+        <p className="text-sm">No warnings yet</p>
+        <p className="text-xs text-center">Students are following the exam rules</p>
       </div>
     );
   }

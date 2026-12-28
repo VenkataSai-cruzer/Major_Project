@@ -769,6 +769,20 @@ const strongLockSeb = (db: Database.Database): void => {
   `);
 };
 
+/**
+ * Load/edge pass: launch batching. agent_commands.availableAt lets the
+ * server release launch commands to student PCs in batches (default 10,
+ * ~1s apart) instead of all 70 in the same second. NULL = available now.
+ */
+const launchBatching = (db: Database.Database): void => {
+  const add = (sql: string) => { try { db.exec(sql); } catch { /* exists */ } };
+  add('ALTER TABLE agent_commands ADD COLUMN availableAt INTEGER');
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_agent_commands_poll
+    ON agent_commands(deviceDbId, status, availableAt)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_exam_sessions_student_exam
+    ON exam_sessions(studentId, examId, status)`);
+};
+
 const MIGRATIONS: Migration[] = [
   { id: '001', name: 'baseline_schema', up: baseline },
   { id: '002', name: 'identity_roles_and_account_status', up: usersIdentityRoles },
@@ -796,6 +810,7 @@ const MIGRATIONS: Migration[] = [
   { id: '024', name: 'backup_recovery', up: backupRecovery },
   { id: '025', name: 'results_certificates', up: resultsCertificates },
   { id: '026', name: 'strong_lock_seb', up: strongLockSeb },
+  { id: '027', name: 'launch_batching', up: launchBatching },
 ];
 
 export function runMigrations(db: Database.Database): void {

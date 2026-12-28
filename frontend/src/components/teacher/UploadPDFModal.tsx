@@ -71,7 +71,7 @@ export default function UploadPDFModal({ examId, onClose }: Props) {
             </div>
             <div>
               <h2 className="font-bold text-lg">Upload PDF</h2>
-              <p className="text-slate-600 text-xs">Auto-generates Easy / Medium / Hard questions</p>
+              <p className="text-slate-600 text-xs">Questions are added to this exam</p>
             </div>
           </div>
           <button onClick={onClose} className="text-slate-600 hover:text-slate-900"><X size={20} /></button>

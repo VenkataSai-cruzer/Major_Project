@@ -7,7 +7,7 @@
  * is never used to establish identity.
  */
 import db from '../db/database';
-import { verifyPassword } from './passwords';
+import { hashDeviceCredential, verifyDeviceCredential } from './deviceCredential';
 
 export type DeviceStatus = 'pending' | 'approved' | 'revoked';
 
@@ -125,7 +125,7 @@ export async function authenticateDeviceCredentials(
   const secret = typeof credential === 'string' ? credential : '';
 
   if (!id || id.length > 128 || secret.length === 0 || secret.length > 200) {
-    await verifyPassword(secret || 'missing-device-credential', null);
+    await verifyDeviceCredential(secret || 'missing-device-credential', null);
     return { ok: false, code: 'DEVICE_UNAUTHORIZED', status: 401 };
   }
 
@@ -133,7 +133,12 @@ export async function authenticateDeviceCredentials(
     .prepare('SELECT * FROM lab_devices WHERE lower(deviceId) = lower(?)')
     .get(id) as DeviceRow | undefined;
 
-  const credentialValid = await verifyPassword(secret, row?.credentialHash);
+  const check = await verifyDeviceCredential(secret, row?.credentialHash);
+  const credentialValid = check.valid;
+  if (credentialValid && check.legacy && row) {
+    db.prepare('UPDATE lab_devices SET credentialHash = ? WHERE id = ?')
+      .run(hashDeviceCredential(secret), row.id);
+  }
   if (!row || !credentialValid) {
     return { ok: false, code: 'DEVICE_UNAUTHORIZED', status: 401 };
   }
@@ -144,8 +149,14 @@ export async function authenticateDeviceCredentials(
   return { ok: true, device: toDeviceSummary(row) };
 }
 
-/** Record successful proof-of-credential activity. */
+/** Record successful proof-of-credential activity. Throttled: writing
+ *  lastSeen on every exam request is pure WAL contention under load;
+ *  once a minute per PC is plenty for the online view. */
+const lastTouch = new Map<string, number>();
 export function touchDevice(deviceRowId: string, ip?: string | null): void {
+  const now = Date.now();
+  if (now - (lastTouch.get(deviceRowId) || 0) < 60_000) return;
+  lastTouch.set(deviceRowId, now);
   if (ip) {
     db.prepare("UPDATE lab_devices SET lastSeenAt = datetime('now'), lastIp = ? WHERE id = ?").run(ip.slice(0,64), deviceRowId);
   } else {

@@ -356,3 +356,48 @@ select.input option { background-color: #ffffff; color: #0f172a; }
     display: none !important;
   }
 }
+
+/* ── One application shell (teacher/admin) ───────────────────────────────
+   Fixed sidebar on desktop, horizontal nav on small screens. Only the
+   content column scrolls; each route is one focused page. */
+.app-sidebar {
+  position: fixed; inset: 0 auto 0 0; width: 232px; z-index: 40;
+  display: flex; flex-direction: column;
+  background: #fff; border-right: 1px solid #e2e8f0;
+}
+.app-content { margin-left: 232px; min-height: 100dvh; }
+.app-nav { display: flex; flex-direction: column; gap: 2px; padding: 0 12px; }
+.app-nav-link {
+  display: flex; align-items: center; gap: 10px; border-radius: 6px;
+  padding: 9px 12px; font-size: 14px; font-weight: 500; color: #334155;
+  text-align: left; transition: background-color 150ms, color 150ms; white-space: nowrap;
+}
+.app-nav-link:hover { background: #f1f5f9; color: #0f172a; }
+.app-nav-link-active { background: #e8eefb; color: #1e3a8a; font-weight: 600; }
+
+/* Pages rendered inside the shell keep their own toolbar actions, but the
+   shell owns branding/navigation: page headers become plain toolbars and
+   page mains stop re-centring themselves. */
+.app-content .app-header {
+  background: transparent; color: #0f172a;
+  padding: 20px 24px 0; max-width: 80rem; margin: 0 auto; width: 100%;
+}
+.app-content .app-header .text-slate-900 { color: #0f172a; }
+.app-content .app-header .text-slate-700,
+.app-content .app-header .text-slate-600,
+.app-content .app-header .text-slate-500 { color: #64748b; }
+.app-content main { width: 100%; }
+.app-page { max-width: 80rem; margin: 0 auto; width: 100%; padding: 24px; }
+
+@media (max-width: 860px) {
+  .app-sidebar {
+    position: sticky; top: 0; width: auto; flex-direction: row; align-items: center;
+    overflow-x: auto; border-right: none; border-bottom: 1px solid #e2e8f0;
+  }
+  .app-sidebar > div:first-child { padding: 10px 12px; }
+  .app-nav { flex-direction: row; padding: 0 8px; }
+  .app-sidebar > div:last-child { margin: 0 0 0 auto; border-top: none; padding: 8px 12px; }
+  .app-sidebar > div:last-child p { display: none; }
+  .app-content { margin-left: 0; }
+  .app-page { padding: 16px; }
+}

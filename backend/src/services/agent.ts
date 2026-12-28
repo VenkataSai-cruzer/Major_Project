@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { randomUUID as uuid } from 'node:crypto';
 import db from '../db/database';
-import { hashPassword, verifyPassword } from './passwords';
+import { hashDeviceCredential, verifyDeviceCredential } from './deviceCredential';
 import { DeviceError } from '../infrastructure/services/devices';
 import type { DeviceRow } from './deviceIdentity';
 
@@ -86,7 +86,7 @@ export async function redeemAgentEnrollment(
     throw new DeviceError('ENROLLMENT_CODE_EXPIRED', 'This enrollment code expired. Ask your admin for a new code.', 400);
   }
   const agentCredential = crypto.randomBytes(32).toString('hex');
-  const agentCredentialHash = await hashPassword(agentCredential);
+  const agentCredentialHash = hashDeviceCredential(agentCredential);
   const version = typeof agentVersion === 'string' ? agentVersion.slice(0, 32) : null;
   db.prepare(
     `UPDATE lab_devices
@@ -112,11 +112,17 @@ export async function authenticateAgent(
   const id = typeof deviceId === 'string' ? deviceId.trim() : '';
   const secret = typeof credential === 'string' ? credential : '';
   if (!id || id.length > 128 || !secret || secret.length > 200) {
-    await verifyPassword(secret || 'missing-agent-credential', null);
+    await verifyDeviceCredential(secret || 'missing-agent-credential', null);
     return { ok: false, code: 'AGENT_UNAUTHORIZED', status: 401 };
   }
   const row = deviceByDeviceId(id);
-  const valid = await verifyPassword(secret, row?.agentCredentialHash ?? null);
+  const check = await verifyDeviceCredential(secret, row?.agentCredentialHash ?? null);
+  const valid = check.valid;
+  if (valid && check.legacy && row) {
+    // Upgrade legacy bcrypt agent credential to fast token hash.
+    db.prepare('UPDATE lab_devices SET agentCredentialHash = ? WHERE id = ?')
+      .run(hashDeviceCredential(secret), row.id);
+  }
   if (!row || !row.agentCredentialHash || !valid) {
     return { ok: false, code: 'AGENT_UNAUTHORIZED', status: 401 };
   }
@@ -170,7 +176,8 @@ export function queueAgentCommand(
   deviceDbId: string,
   type: AgentCommandType,
   examId: string | null,
-  payload: Record<string, unknown> = {}
+  payload: Record<string, unknown> = {},
+  availableAt: number | null = null
 ): AgentCommand {
   const command: AgentCommand = {
     id: uuid(),
@@ -181,9 +188,9 @@ export function queueAgentCommand(
     expiresAt: Date.now() + COMMAND_TTL_MS,
   };
   db.prepare(
-    `INSERT INTO agent_commands (id, deviceDbId, examId, type, nonce, payloadJson, expiresAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(command.id, deviceDbId, examId, type, command.nonce, JSON.stringify(payload), command.expiresAt);
+    `INSERT INTO agent_commands (id, deviceDbId, examId, type, nonce, payloadJson, expiresAt, availableAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(command.id, deviceDbId, examId, type, command.nonce, JSON.stringify(payload), command.expiresAt, availableAt);
   return command;
 }
 
@@ -193,7 +200,8 @@ export function agentDevicesForExam(examId: string): AgentDeviceRow[] {
     .prepare(
       `SELECT d.* FROM exam_seat_assignments s JOIN lab_devices d ON d.id = s.deviceDbId
         WHERE s.examId = ? AND d.agentCredentialHash IS NOT NULL AND d.status = 'approved'
-          AND d.deviceRole = 'student'`
+          AND d.deviceRole = 'student'
+        ORDER BY s.seatNo`
     )
     .all(examId) as AgentDeviceRow[];
   if (seated.length > 0) return seated;
@@ -212,27 +220,59 @@ export function agentDevicesForExam(examId: string): AgentDeviceRow[] {
  * without the long-lived credential ever sitting in web storage between
  * exams. Returns how many PCs were queued.
  */
-export function queueLaunchForExam(examId: string): number {
-  // Phase 5: launch mode travels with the command. 'seb' = agent launches
-  // Safe Exam Browser with a fresh server config; browser fallback only when
-  // the teacher explicitly allowed it for this exam (never silent).
+/** Launch batching: release PCs in small groups so 70 systems do not hit
+ *  the server in the same second. Teacher panel count rises batch by batch. */
+export function launchBatchConfig(): { batchSize: number; gapMs: number } {
+  const batchSize = Math.min(100, Math.max(1, Number(process.env.LAUNCH_BATCH_SIZE) || 10));
+  const gapRaw = process.env.LAUNCH_BATCH_GAP_MS;
+  const gapMs = gapRaw === undefined ? 1000 : Math.min(30000, Math.max(0, Number(gapRaw) || 0));
+  return { batchSize, gapMs };
+}
+
+export interface QueueLaunchResult { queued: number; skippedAlreadyLaunched: number; batches: number }
+
+export function queueLaunchForExamDetailed(examId: string): QueueLaunchResult {
   const exam = db
     .prepare('SELECT lockMode, sebFallbackAllowed FROM exams WHERE id = ?')
     .get(examId) as { lockMode?: string; sebFallbackAllowed?: number } | undefined;
   const mode = exam?.lockMode === 'seb' ? 'seb' : 'browser';
   const sebFallbackAllowed = mode === 'seb' && !!exam?.sebFallbackAllowed;
+  const { batchSize, gapMs } = launchBatchConfig();
+  const now = Date.now();
+  // Idempotent Launch / Retry: a PC whose latest launch is pending, sent or
+  // acked is NOT relaunched (double click safe). Retry reaches only PCs
+  // whose launch failed/expired or never happened (offline at first try).
+  const latest = agentLaunchStates(examId);
+  const ackedDevices = new Set(
+    (db.prepare(
+      `SELECT a.deviceDbId AS deviceDbId FROM exam_launch_acks a
+        WHERE a.examId = ? AND a.deviceDbId IS NOT NULL`
+    ).all(examId) as any[]).map((r) => r.deviceDbId)
+  );
   let queued = 0;
+  let skipped = 0;
   for (const device of agentDevicesForExam(examId)) {
+    const state = latest.get(device.id)?.status;
+    if (state === 'pending' || state === 'sent' || state === 'acked' || ackedDevices.has(device.id)) {
+      skipped += 1;
+      continue;
+    }
+    const batchIndex = Math.floor(queued / batchSize);
+    const availableAt = batchIndex === 0 ? null : now + batchIndex * gapMs;
     const handoffCode = createDeviceHandoff(device.id, examId);
     queueAgentCommand(device.id, 'launch', examId, {
       examId,
       handoffCode,
       mode,
       sebFallbackAllowed,
-    });
+    }, availableAt);
     queued += 1;
   }
-  return queued;
+  return { queued, skippedAlreadyLaunched: skipped, batches: queued ? Math.ceil(queued / batchSize) : 0 };
+}
+
+export function queueLaunchForExam(examId: string): number {
+  return queueLaunchForExamDetailed(examId).queued;
 }
 
 export function queueCloseForExam(examId: string): number {
@@ -256,10 +296,10 @@ export function pollAgentCommands(deviceDbId: string): AgentCommand[] {
   const rows = db
     .prepare(
       `SELECT * FROM agent_commands
-        WHERE deviceDbId = ? AND status = 'pending' AND expiresAt >= ?
+        WHERE deviceDbId = ? AND status = 'pending' AND expiresAt >= ? AND (availableAt IS NULL OR availableAt <= ?)
         ORDER BY createdAt, rowid`
     )
-    .all(deviceDbId, now) as any[];
+    .all(deviceDbId, now, now) as any[];
   const mark = db.prepare("UPDATE agent_commands SET status = 'sent' WHERE id = ? AND status = 'pending'");
   const commands: AgentCommand[] = [];
   for (const row of rows) {
@@ -353,7 +393,7 @@ export async function redeemDeviceHandoff(
     throw new DeviceError('DEVICE_NOT_APPROVED', 'This computer is not approved for exams. Ask your admin.', 403);
   }
   const credential = crypto.randomBytes(32).toString('hex');
-  const credentialHash = await hashPassword(credential);
+  const credentialHash = hashDeviceCredential(credential);
   const claim = db
     .prepare("UPDATE device_handoffs SET usedAt = datetime('now') WHERE id = ? AND usedAt IS NULL")
     .run(handoff.id);

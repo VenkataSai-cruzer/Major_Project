@@ -1,11 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Plus, Trash2, BookOpen, Users, Save, BarChart3 } from 'lucide-react';
+import { Plus, Trash2, Users, Save, BookOpen,  } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { getApiError, getBlobApiError } from '../../lib/api';
 import LockModeFields, { type LockMode } from '../../components/teacher/LockModeFields';
 import DifficultyBadge from '../../components/ui/DifficultyBadge';
+import ExamStepNav from '../../components/teacher/ExamStepNav';
+import { PageHeader } from '../../components/ui/AppShell';
+import UploadPDFModal from '../../components/teacher/UploadPDFModal';
+import { AnimatePresence } from 'framer-motion';
 
 interface Question {
   _id?: string;
@@ -51,6 +55,7 @@ export default function ExamSetup() {
   const [downloadingSeb, setDownloadingSeb] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [addingQuestion, setAddingQuestion] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -171,42 +176,28 @@ export default function ExamSetup() {
     questions.filter((q) => q.difficulty === level);
 
   return (
-    <div className="min-h-screen p-6">
-      <button onClick={() => navigate('/teacher')} className="flex items-center gap-2 text-slate-600 hover:text-slate-900 mb-6 transition-colors">
-        <ArrowLeft size={16} /> Back to Dashboard
-      </button>
-
-      <div className="max-w-4xl mx-auto">
+    <main className="app-page">
+      <PageHeader eyebrow="1 Prepare" title={exam?.title || 'Loading...'}
+        description={`${questions.length} questions total. Add questions, set instructions and timing, then add students & seats.`}
+        action={(
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => setShowUpload(true)} className="btn-secondary text-sm py-2">Questions from PDF</button>
+            <button onClick={() => navigate(`/teacher/exam/${examId}/prepare/students`)} className="btn-secondary text-sm py-2">
+              <Users size={15} /> Students & seats
+            </button>
+            <button onClick={() => setShowAddForm(true)} className="btn-primary text-sm py-2">
+              <Plus size={15} /> Add Question
+            </button>
+          </div>
+        )} />
+      {examId && <ExamStepNav examId={examId} current="prepare" examTitle={exam?.title} />}
+      <div className="max-w-4xl">
         {loadError && (
-          <div role="alert" className="card mb-6 flex items-center justify-between gap-4 border-red-500/30 bg-red-500/5">
+          <div role="alert" className="card mb-6 flex items-center justify-between gap-4 border-red-200 bg-red-50">
             <p className="text-sm text-red-700">Could not load this examination: {loadError}</p>
             <button onClick={load} className="btn-secondary shrink-0 text-sm py-2">Retry</button>
           </div>
         )}
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-2xl font-bold">{exam?.title || 'Loading...'}</h1>
-            <p className="text-slate-600 mt-1">{questions.length} questions total</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => navigate(`/teacher/exam/${examId}/results`)}
-              className="btn-secondary flex items-center gap-2"
-            >
-              <BarChart3 size={16} /> Results
-            </button>
-            <button
-              onClick={() => navigate(`/teacher/exam/${examId}/candidates`)}
-              className="btn-secondary flex items-center gap-2"
-            >
-              <Users size={16} /> Candidates
-            </button>
-            <button onClick={() => setShowAddForm(true)} className="btn-primary flex items-center gap-2">
-              <Plus size={16} /> Add Question
-            </button>
-          </div>
-        </div>
-
         <div className="card mb-8">
           <h2 className="font-semibold text-slate-900 mb-1">Schedule and instructions</h2>
           <p className="text-slate-600 text-xs mb-4">
@@ -434,6 +425,11 @@ export default function ExamSetup() {
           </motion.div>
         </motion.div>
       )}
-    </div>
+      <AnimatePresence>
+        {showUpload && examId && (
+          <UploadPDFModal examId={examId} onClose={() => { setShowUpload(false); void load(); }} />
+        )}
+      </AnimatePresence>
+    </main>
   );
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import ExamStepNav from '../../components/teacher/ExamStepNav';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -428,7 +429,7 @@ export default function ExamCandidates() {
         <div className="flex items-center gap-3">
           <Users className="w-7 h-7 text-brand-700" />
           <h1 className="text-xl font-bold text-slate-900">{data?.examTitle || 'Examination'}</h1>
-          <span className="text-slate-500 text-sm">/ Candidates</span>
+          <span className="text-slate-500 text-sm">/ Students & seats</span>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -439,22 +440,23 @@ export default function ExamCandidates() {
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh
           </button>
           <button
-            onClick={() => navigate(`/teacher/exam/${examId}`)}
+            onClick={() => navigate(`/teacher/exam/${examId}/prepare`)}
             className="btn-secondary flex items-center gap-2 text-sm py-2"
           >
             <ArrowLeft size={15} /> Questions
           </button>
-          <button onClick={() => navigate('/teacher')} className="btn-secondary text-sm py-2">
-            Dashboard
+          <button onClick={() => navigate(`/teacher/exam/${examId}/launch`)} className="btn-primary text-sm py-2">
+            Next: Launch
           </button>
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
+      <main className="app-page">
+        {examId && <ExamStepNav examId={examId} current="prepare" examTitle={data?.examTitle} />}
         {loading && !data ? (
           <p className="text-slate-500 text-sm py-16 text-center">Loading candidates...</p>
         ) : !data ? (
-          <p className="text-red-700 text-sm py-16 text-center">Candidates could not be loaded.</p>
+          <p className="text-red-700 text-sm py-16 text-center">Students could not be loaded.</p>
         ) : (
           <>
             {!data.canStart && (

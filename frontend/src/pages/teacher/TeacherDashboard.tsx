@@ -1,21 +1,22 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
-  ShieldCheck, Monitor, Users, AlertTriangle,
-  LogOut, Plus, Projector, Upload, ChevronRight, Wifi, WifiOff, Settings, BarChart3
+  Monitor, Users, AlertTriangle,
+  Plus, Projector, Upload, ChevronRight, Wifi, WifiOff, 
 } from 'lucide-react';
 import { getSocket } from '../../lib/socket';
 import api, { getApiError } from '../../lib/api';
-import ConnectionBanner from '../../components/ui/ConnectionBanner';
-import { useAuth } from '../../hooks/useAuth';
 import StudentCard from '../../components/teacher/StudentCard';
 import ViolationFeed from '../../components/teacher/ViolationFeed';
 import ExamControls from '../../components/teacher/ExamControls';
 import LaunchStatusPanel from '../../components/teacher/LaunchStatusPanel';
+import HealthStrip from '../../components/ui/HealthStrip';
 import type { LaunchStatus } from '../../lib/launch';
 import CreateExamModal from '../../components/teacher/CreateExamModal';
+import ExamStepNav from '../../components/teacher/ExamStepNav';
+import { PageHeader } from '../../components/ui/AppShell';
 import UploadPDFModal from '../../components/teacher/UploadPDFModal';
 import { SOCKET_EVENTS } from '../../../../shared/types';
 
@@ -46,8 +47,10 @@ interface ViolationLog {
   details?: string;
 }
 
-export default function TeacherDashboard() {
-  const { logout } = useAuth();
+export type TeacherSection = 'home' | 'exams' | 'launch' | 'monitor';
+
+export default function TeacherDashboard({ section = 'home' }: { section?: TeacherSection }) {
+  const { examId: routeExamId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
   const [students, setStudents] = useState<Map<string, StudentState>>(new Map());
   const [violations, setViolations] = useState<ViolationLog[]>([]);
@@ -75,10 +78,11 @@ export default function TeacherDashboard() {
       const res = await api.get('/exam');
       setExamsError(null);
       setExams(res.data);
-      const active = res.data.find((e: any) => e?.status === 'active');
-      if (active) {
-        setActiveExam(active);
-        setSelectedExamId(active._id || active.id);
+      const chosen = (routeExamId && res.data.find((e: any) => (e?._id || e?.id) === routeExamId))
+        || res.data.find((e: any) => e?.status === 'active') || res.data[0] || null;
+      if (chosen) {
+        setActiveExam(chosen);
+        setSelectedExamId(chosen._id || chosen.id);
       }
     } catch (error) {
       // Never a silently empty exam list: toast + inline banner with Retry.
@@ -88,7 +92,7 @@ export default function TeacherDashboard() {
         toast.error(message);
       }
     }
-  }, []);
+  }, [routeExamId]);
 
   useEffect(() => { loadExams(); }, [loadExams]);
 
@@ -143,7 +147,7 @@ export default function TeacherDashboard() {
         next.set(data.userId, { ...data, connected: true });
         return next;
       });
-      toast(`🎓 ${data.name} joined (System ${data.systemNo})`, { icon: '✅' });
+      toast.success(`${data.name} joined (System ${data.systemNo})`);
     };
     socket.on(SOCKET_EVENTS.STUDENT_JOINED, onStudentJoined);
 
@@ -246,8 +250,8 @@ export default function TeacherDashboard() {
       else if (data.action === 'start') toast.success('Exam started for all students');
       else if (data.action === 'pause') toast('Exam paused');
       else if (data.action === 'resume') toast.success('Exam resumed');
-      else if (data.action === 'stop') { toast('Exam stopped', { icon: '⏹️' }); loadExams(); }
-      else if (data.action === 'force_submit') toast('Force submitted student exam', { icon: '📤' });
+      else if (data.action === 'stop') { toast('Exam stopped'); loadExams(); }
+      else if (data.action === 'force_submit') toast('Student exam submitted');
     };
     socket.on('teacher:control_ack', onControlAck);
 
@@ -338,7 +342,7 @@ export default function TeacherDashboard() {
     if (
       !window.confirm(
         `Approve a PC transfer for ${student.name} (${student.rollNo})?\n\n` +
-          'They can then sign in on a spare enrolled lab computer and resume the same exam. ' +
+          'They can then continue on a spare lab computer and resume the same exam. ' +
           'Use this only when their computer has failed or they must move seats.'
       )
     ) {
@@ -348,7 +352,7 @@ export default function TeacherDashboard() {
     try {
       await api.post(`/exam/session/${student.sessionId}/approve-transfer`);
       toast.success(
-        `PC transfer approved for ${student.name}. Ask them to sign in on the spare lab PC and press Retry to resume.`,
+        `PC transfer approved for ${student.name}. Ask them to sit at the spare lab PC; their exam will continue there.`,
         { duration: 8000 }
       );
     } catch (error) {
@@ -360,227 +364,265 @@ export default function TeacherDashboard() {
     }
   };
 
-  const handleLogout = async () => {
-    await logout();
-    window.location.assign('/teacher/login');
-  };
-
   const studentList = Array.from(students.values()).sort((a, b) => a.systemNo - b.systemNo);
   const totalViolations = violations.length;
   const connectedCount = studentList.filter((s) => s.connected).length;
+  const examIdOf = (exam: typeof activeExam) => (exam ? exam._id || exam.id : '');
+  const currentId = selectedExamId || examIdOf(activeExam);
+  const liveBadge = (
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
+      socketConnected ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
+      {socketConnected ? <Wifi size={12} /> : <WifiOff size={12} />}
+      {socketConnected ? 'Live' : 'Disconnected'}
+    </span>
+  );
+  const examPicker = (
+    <div className="card mb-6 flex flex-wrap items-center gap-3 py-4">
+      <label htmlFor="exam-picker" className="text-sm font-medium">Exam</label>
+      <select id="exam-picker" className="input max-w-md flex-1" value={selectedExamId || ''}
+        onChange={(e) => {
+          const val = e.target.value;
+          const exam = exams.find((ex) => ex?.id === val || ex?._id === val) || null;
+          setSelectedExamId(val || null);
+          setActiveExam(exam);
+          if (val && (section === 'launch' || section === 'monitor')) {
+            navigate(`/teacher/exam/${val}/${section}`);
+          }
+        }}>
+        <option value="">Select an exam...</option>
+        {exams.map((exam) => exam && (
+          <option key={exam._id || exam.id} value={exam._id || exam.id}>
+            {exam.title} ({exam.status})
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+  const controls = (
+    <ExamControls
+      examStatus={!activeExam ? 'none' : activeExam.controlState === 'paused' ? 'paused' : activeExam.status}
+      onControl={handleExamControl}
+      disabled={!!controlPending || !socketConnected}
+      launched={!!activeExam?.launchedAt || !!launchStatus?.launched}
+      started={!!activeExam?.startedAt || !!launchStatus?.started}
+    />
+  );
+  const errorBanner = examsError && (
+    <div role="alert" className="card mb-6 flex items-center justify-between gap-4 border-red-200 bg-red-50">
+      <p className="text-sm text-red-700">Could not load examinations: {examsError}</p>
+      <button onClick={loadExams} className="btn-secondary shrink-0 text-sm py-2">Retry</button>
+    </div>
+  );
+  const nextAction = !activeExam
+    ? { label: 'Create your first exam', to: '/teacher/exams', hint: 'Start with a new exam, then add questions and students.' }
+    : activeExam.status === 'completed'
+      ? { label: `See results: ${activeExam.title}`, to: `/teacher/exam/${currentId}/results`, hint: 'Generate marks, publish, and download certificates.' }
+      : activeExam.startedAt || launchStatus?.started
+        ? { label: `Monitor: ${activeExam.title}`, to: `/teacher/exam/${currentId}/monitor`, hint: 'Students are writing. Watch progress and warnings here.' }
+        : activeExam.launchedAt || launchStatus?.launched
+          ? { label: `Start exam: ${activeExam.title}`, to: `/teacher/exam/${currentId}/launch`, hint: 'Computers are open in the lobby. Approve identity, then start.' }
+          : { label: `Prepare: ${activeExam.title}`, to: `/teacher/exam/${currentId}/prepare`, hint: 'Check questions, students and seats, then launch.' };
 
   return (
-    <div className="min-h-dvh bg-slate-100 flex flex-col">
-      <ConnectionBanner />
-      {/* Header */}
-      <header className="app-header px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-7 h-7 text-brand-700" />
-            <h1 className="text-xl font-bold text-slate-900">SecureAssess</h1>
-            <span className="text-slate-500 text-sm">/ Teacher Dashboard</span>
-          </div>
-          {/* Socket status */}
-          <div className={`flex items-center gap-1.5 text-xs px-3 py-1 rounded-full border ${
-            socketConnected ? 'text-emerald-700 border-emerald-500/30 bg-emerald-500/10' : 'text-red-700 border-red-500/30 bg-red-500/10'
-          }`}>
-            {socketConnected ? <Wifi size={12} /> : <WifiOff size={12} />}
-            {socketConnected ? 'Live' : 'Disconnected'}
-          </div>
-        </div>
+    <main className="app-page">
+      {errorBanner}
 
-        <div className="flex items-center gap-3">
-          <button onClick={() => navigate('/projector')} className="btn-secondary flex items-center gap-2 text-sm py-2">
-            <Projector size={15} /> Projector Mode
-          </button>
-          <button onClick={() => setShowCreateExam(true)} className="btn-primary flex items-center gap-2 text-sm py-2">
-            <Plus size={15} /> New Exam
-          </button>
-          <button onClick={() => navigate('/teacher/account')} className="btn-secondary flex items-center gap-2 text-sm py-2">
-            <Settings size={15} /> Account
-          </button>
-          <button onClick={handleLogout} className="btn-secondary flex items-center gap-2 text-sm py-2">
-            <LogOut size={15} /> Logout
-          </button>
-        </div>
-      </header>
-
-      <div className="flex-1 flex overflow-hidden">
-        {/* Main Content */}
-        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-6">
-          {examsError && (
-            <div role="alert" className="card flex items-center justify-between gap-4 border-red-500/30 bg-red-500/5">
-              <p className="text-sm text-red-700">Could not load examinations: {examsError}</p>
-              <button onClick={loadExams} className="btn-secondary shrink-0 text-sm py-2">
-                Retry
-              </button>
+      {section === 'home' && (
+        <>
+          <PageHeader eyebrow="Teacher" title="Home"
+            description="One exam at a time, in order: prepare, launch, monitor, results."
+            action={<button onClick={() => setShowCreateExam(true)} className="btn-primary text-sm py-2"><Plus size={15} /> New exam</button>} />
+          <div className="mb-6"><HealthStrip /></div>
+          <div className="card mb-6 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Next step</p>
+              <p className="mt-1 text-lg font-bold">{nextAction.label}</p>
+              <p className="mt-1 text-sm text-slate-600">{nextAction.hint}</p>
             </div>
-          )}
-          {/* Stats Bar */}
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+            <Link to={nextAction.to} className="btn-primary text-sm py-2.5">Continue <ChevronRight size={15} /></Link>
+          </div>
+          <ol className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Exam steps">
             {[
-              { label: 'Connected', value: connectedCount, icon: Users, color: 'indigo' },
-              { label: 'Total Students', value: studentList.length, icon: GraduationCap2, color: 'purple' },
-              { label: 'Violations', value: totalViolations, icon: AlertTriangle, color: 'red' },
-              { label: 'Active Exam', value: activeExam?.title || 'None', icon: Monitor, color: 'emerald', isText: true },
-            ].map((stat) => (
-              <div key={stat.label} className="card flex items-center gap-4">
-                <div className={`w-10 h-10 rounded-lg flex items-center justify-center bg-${stat.color}-500/15`}>
-                  <stat.icon className={`w-5 h-5 text-${stat.color}-400`} />
-                </div>
-                <div>
-                  <p className="text-slate-600 text-xs">{stat.label}</p>
-                  <p className={`font-bold ${stat.isText ? 'text-sm text-slate-900 truncate max-w-[120px]' : 'text-2xl text-slate-900'}`}>
-                    {stat.value}
-                  </p>
-                </div>
-              </div>
+              ['1', 'Prepare', 'Exam, questions, students & seats', '/teacher/exams'],
+              ['2', 'Launch', 'Open on student computers', currentId ? `/teacher/exam/${currentId}/launch` : '/teacher/exams'],
+              ['3', 'Monitor', 'Watch students and warnings', currentId ? `/teacher/exam/${currentId}/monitor` : '/teacher/exams'],
+              ['4', 'Results', 'Marks and certificates', currentId ? `/teacher/exam/${currentId}/results` : '/teacher/exams'],
+            ].map(([n, title, hint, to]) => (
+              <li key={n}>
+                <Link to={to} className="card card-interactive flex items-center gap-3 py-4">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-700 text-sm font-bold text-white">{n}</span>
+                  <span><span className="block font-semibold">{title}</span>
+                  <span className="block text-xs text-slate-600">{hint}</span></span>
+                </Link>
+              </li>
             ))}
-          </div>
-
-          {/* Exam Selector + Controls */}
-          <div className="card">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-semibold text-slate-900 flex items-center gap-2">
-                <Monitor size={16} className="text-brand-700" /> Exam Control Panel
-              </h2>
-              <button
-                onClick={() => { if (selectedExamId) setShowUploadPDF(true); else toast.error('Select an exam first'); }}
-                className="btn-secondary text-sm py-1.5 flex items-center gap-2"
-              >
-                <Upload size={14} /> Upload PDF
-              </button>
+          </ol>
+          <div className="card p-0 overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4">
+              <h2 className="font-semibold">Recent exams</h2>
+              <Link to="/teacher/exams" className="text-sm font-medium text-brand-700 hover:underline">All exams</Link>
             </div>
-
-            <div className="flex items-center gap-4">
-              <select
-                className="input flex-1"
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const exam = exams.find((ex) => ex?.id === val || ex?._id === val) || null;
-                  setSelectedExamId(val || null);
-                  setActiveExam(exam);
-                }}
-                value={selectedExamId || ''}
-              >
-                <option value="">Select an exam...</option>
-                {exams.map((exam) => exam && (
-                  <option key={exam._id || exam.id} value={exam._id || exam.id}>
-                    {exam.title} ({exam.status})
-                  </option>
-                ))}
-              </select>
-
-              <ExamControls
-                examStatus={
-                  !activeExam
-                    ? 'none'
-                    : activeExam.controlState === 'paused'
-                      ? 'paused'
-                      : activeExam.status
-                }
-                onControl={handleExamControl}
-                disabled={!!controlPending || !socketConnected}
-                launched={!!activeExam?.launchedAt || !!launchStatus?.launched}
-                started={!!activeExam?.startedAt || !!launchStatus?.started}
-              />
-
-              {activeExam && (
-                <>
-                  <button
-                    onClick={() =>
-                      navigate(`/teacher/exam/${(activeExam as any)._id || (activeExam as any).id}/candidates`)
-                    }
-                    className="btn-secondary text-sm py-2.5 flex items-center gap-1.5"
-                  >
-                    <Users size={14} /> Candidates
-                  </button>
-                  <button
-                    onClick={() =>
-                      navigate(`/teacher/exam/${(activeExam as any)._id || (activeExam as any).id}/results`)
-                    }
-                    className="btn-secondary text-sm py-2.5 flex items-center gap-1.5"
-                  >
-                    <BarChart3 size={14} /> Results
-                  </button>
-                  <button
-                    onClick={() => navigate(`/teacher/exam/${(activeExam as any)._id || (activeExam as any).id}`)}
-                    className="btn-secondary text-sm py-2.5 flex items-center gap-1"
-                  >
-                    View <ChevronRight size={14} />
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {activeExam && (
-            <LaunchStatusPanel
-              status={launchStatus}
-              loading={launchLoading}
-              error={launchError}
-              onRetryLaunch={() => handleExamControl('launch')}
-              onRefresh={() => void loadLaunchStatus()}
-              disabled={!!controlPending || !socketConnected}
-            />
-          )}
-
-          {/* Student Grid */}
-          <div>
-            <h2 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
-              <Users size={16} className="text-brand-700" />
-              Student Monitors
-              <span className="text-slate-600 text-sm font-normal">({connectedCount}/{studentList.length} connected)</span>
-            </h2>
-            {studentList.length === 0 ? (
-              <div className="card text-center py-16 text-slate-500">
-                <Monitor className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p>Waiting for students to connect...</p>
-              </div>
+            {exams.filter(Boolean).length === 0 ? (
+              <p className="px-6 pb-6 text-sm text-slate-600">No exams yet. Press New exam to begin.</p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <AnimatePresence>
-                  {studentList.map((student) => (
-                    <motion.div
-                      key={student.userId}
-                      initial={{ opacity: 0, scale: 0.9 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      layout
-                    >
-                      <StudentCard
-                        student={student}
-                        onForceSubmit={() => handleForceSubmit(student.userId)}
-                        onRelease={() => handleRelease(student)}
-                        onApproveTransfer={() => handleApproveTransfer(student)}
-                        transferPending={transferringId === student.userId}
-                        disabled={
-                          releasingId === student.userId ||
-                          transferringId === student.userId ||
-                          controlPending === 'force_submit'
-                        }
-                      />
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-              </div>
+              <ul className="divide-y divide-slate-100">
+                {exams.filter(Boolean).slice(0, 5).map((exam) => (
+                  <li key={examIdOf(exam)} className="flex flex-wrap items-center justify-between gap-3 px-6 py-3.5">
+                    <span><span className="font-medium">{exam!.title}</span>{' '}
+                      <span className="text-sm capitalize text-slate-500">({exam!.status})</span></span>
+                    <Link to={`/teacher/exam/${examIdOf(exam)}/prepare`} className="btn-secondary text-sm py-1.5">Open</Link>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-        </main>
+        </>
+      )}
 
-        {/* Violation Sidebar */}
-        <aside className="w-80 border-l border-slate-200 flex flex-col">
-          <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-            <h3 className="font-semibold flex items-center gap-2 text-sm">
-              <AlertTriangle size={14} className="text-red-700" />
-              Live Violations
-            </h3>
-            <span className="bg-red-500/20 text-red-700 text-xs px-2 py-0.5 rounded-full">
-              {totalViolations}
-            </span>
-          </div>
-          <ViolationFeed violations={violations} />
-        </aside>
-      </div>
+      {section === 'exams' && (
+        <>
+          <PageHeader eyebrow="Teacher" title="Exams"
+            description="Create an exam, then follow the steps in order: Prepare, Launch, Monitor, Results."
+            action={<button onClick={() => setShowCreateExam(true)} className="btn-primary text-sm py-2"><Plus size={15} /> New exam</button>} />
+          {exams.filter(Boolean).length === 0 ? (
+            <div className="card py-14 text-center">
+              <Monitor className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+              <p className="font-medium">No exams yet</p>
+              <p className="mt-1 text-sm text-slate-600">Create an exam to start preparing questions and seats.</p>
+              <button onClick={() => setShowCreateExam(true)} className="btn-primary mt-4 text-sm py-2"><Plus size={15} /> New exam</button>
+            </div>
+          ) : (
+            <div className="card p-0 overflow-hidden"><div className="table-wrap">
+              <table className="data-table">
+                <thead><tr><th>Exam</th><th>Status</th><th>Time</th><th className="text-right">Open step</th></tr></thead>
+                <tbody>
+                  {exams.filter(Boolean).map((exam) => {
+                    const id = examIdOf(exam);
+                    return (
+                      <tr key={id}>
+                        <td className="font-medium text-slate-900">{exam!.title}</td>
+                        <td className="capitalize">{exam!.status}</td>
+                        <td>{exam!.duration ? `${Math.round(exam!.duration / 60)} min` : '—'}</td>
+                        <td>
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <Link to={`/teacher/exam/${id}/prepare`} className="btn-secondary px-3 py-1.5 text-sm">1 Prepare</Link>
+                            <Link to={`/teacher/exam/${id}/launch`} className="btn-secondary px-3 py-1.5 text-sm">2 Launch</Link>
+                            <Link to={`/teacher/exam/${id}/monitor`} className="btn-secondary px-3 py-1.5 text-sm">3 Monitor</Link>
+                            <Link to={`/teacher/exam/${id}/results`} className="btn-secondary px-3 py-1.5 text-sm">4 Results</Link>
+                            <button onClick={() => { setSelectedExamId(id); setShowUploadPDF(true); }}
+                              className="btn-ghost px-2 py-1.5 text-sm"><Upload size={14} /> PDF questions</button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div></div>
+          )}
+        </>
+      )}
+
+      {(section === 'launch' || section === 'monitor') && (
+        <>
+          <PageHeader eyebrow="Teacher" title={section === 'launch' ? 'Launch' : 'Monitor'}
+            description={section === 'launch'
+              ? 'Open the exam on student computers, check identity, then start. Students see the lobby first; Start stays off until you start.'
+              : 'Watch students writing, warnings, and exam controls. Pause freezes the timer for everyone.'}
+            action={liveBadge} />
+          {currentId && <ExamStepNav examId={currentId} current={section} examTitle={activeExam?.title} />}
+          {examPicker}
+          {!activeExam ? (
+            <div className="card py-14 text-center">
+              <p className="font-medium">Choose an exam first</p>
+              <p className="mt-1 text-sm text-slate-600">Pick an exam above, or create one in Exams.</p>
+              <Link to="/teacher/exams" className="btn-primary mt-4 text-sm py-2">Go to Exams</Link>
+            </div>
+          ) : section === 'launch' ? (
+            <div className="space-y-6">
+              <div className="card flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-semibold">{activeExam.title}</h2>
+                  <p className="mt-1 text-sm text-slate-600">
+                    1. Launch exam opens the lobby. 2. Approve identity in Students &amp; seats. 3. Start Exam.
+                  </p>
+                </div>
+                {controls}
+              </div>
+              <LaunchStatusPanel
+                status={launchStatus}
+                loading={launchLoading}
+                error={launchError}
+                onRetryLaunch={() => handleExamControl('launch')}
+                onRefresh={() => void loadLaunchStatus()}
+                disabled={!!controlPending || !socketConnected}
+              />
+              <div className="flex flex-wrap gap-3">
+                <Link to={`/teacher/exam/${currentId}/prepare/students`} className="btn-secondary text-sm py-2">
+                  <Users size={15} /> Students &amp; seats — approve identity
+                </Link>
+                <Link to={`/teacher/exam/${currentId}/monitor`} className="btn-primary text-sm py-2">
+                  Next: Monitor <ChevronRight size={15} />
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              <div className="card flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-semibold">{activeExam.title}</h2>
+                  <p className="mt-1 text-sm text-slate-600">{connectedCount}/{studentList.length} students connected</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  {controls}
+                  <Link to="/teacher/projector" className="btn-secondary text-sm py-2"><Projector size={15} /> Big screen</Link>
+                </div>
+              </div>
+              <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
+                <section aria-label="Students">
+                  <h2 className="mb-4 flex items-center gap-2 font-semibold">
+                    <Users size={16} className="text-brand-700" /> Students
+                    <span className="text-sm font-normal text-slate-600">({connectedCount}/{studentList.length} connected)</span>
+                  </h2>
+                  {studentList.length === 0 ? (
+                    <div className="card py-14 text-center text-slate-600">
+                      <Monitor className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+                      <p>No students yet. Launch the exam, approve identity, then start.</p>
+                      <Link to={`/teacher/exam/${currentId}/launch`} className="btn-primary mt-4 text-sm py-2">Go to Launch</Link>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                      <AnimatePresence>
+                        {studentList.map((student) => (
+                          <motion.div key={student.userId} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} layout>
+                            <StudentCard
+                              student={student}
+                              onForceSubmit={() => handleForceSubmit(student.userId)}
+                              onRelease={() => handleRelease(student)}
+                              onApproveTransfer={() => handleApproveTransfer(student)}
+                              transferPending={transferringId === student.userId}
+                              disabled={releasingId === student.userId || transferringId === student.userId || controlPending === 'force_submit'}
+                            />
+                          </motion.div>
+                        ))}
+                      </AnimatePresence>
+                    </div>
+                  )}
+                </section>
+                <aside className="card flex max-h-[720px] flex-col p-0 overflow-hidden" aria-label="Warnings">
+                  <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold">
+                      <AlertTriangle size={14} className="text-red-700" /> Warnings
+                    </h3>
+                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">{totalViolations}</span>
+                  </div>
+                  <ViolationFeed violations={violations} />
+                </aside>
+              </div>
+            </div>
+          )}
+        </>
+      )}
 
       {/* Modals */}
       <AnimatePresence>
@@ -597,9 +639,6 @@ export default function TeacherDashboard() {
           />
         )}
       </AnimatePresence>
-    </div>
+    </main>
   );
 }
-
-// Inline icon alias (to avoid import issue)
-const GraduationCap2 = Users;
