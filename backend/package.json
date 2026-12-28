@@ -1,6 +1,6 @@
 {
   "name": "secureassess-backend",
-  "version": "1.0.0",
+  "version": "0.1.0-beta",
   "description": "SecureAssess Backend - Node.js + Express + Socket.IO",
   "main": "dist/index.js",
   "scripts": {

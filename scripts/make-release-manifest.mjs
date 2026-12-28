@@ -3,7 +3,7 @@
  * Release manifest for a built installer set: version + SHA-256 + size for
  * every .exe. The same shape is served live by GET /api/version (product,
  * version, agentVersion), so update checks compare like with like.
- * Usage: node scripts/make-release-manifest.mjs --dir build --version 1.0.0
+ * Usage: node scripts/make-release-manifest.mjs --dir build --version 0.1.0-beta
  */
 import fs from 'node:fs';
 import path from 'node:path';

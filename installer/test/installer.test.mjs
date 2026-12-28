@@ -80,10 +80,10 @@ test('icon generation produces a valid multi-size .ico', () => {
 
 test('release manifest: checksums for both installers, clear error when absent', () => {
   const dir = tmp();
-  assert.throws(() => makeManifest(dir, '1.0.0'), /No SecureAssess installer/);
-  fs.writeFileSync(path.join(dir, 'SecureAssess-Server-Setup-1.0.0.exe'), 'server-bytes');
-  fs.writeFileSync(path.join(dir, 'SecureAssess-Student-Setup-1.0.0.exe'), 'student-bytes');
-  const manifest = makeManifest(dir, '1.0.0');
+  assert.throws(() => makeManifest(dir, '0.1.0-beta'), /No SecureAssess installer/);
+  fs.writeFileSync(path.join(dir, 'SecureAssess-Server-Setup-0.1.0-beta.exe'), 'server-bytes');
+  fs.writeFileSync(path.join(dir, 'SecureAssess-Student-Setup-0.1.0-beta.exe'), 'student-bytes');
+  const manifest = makeManifest(dir, '0.1.0-beta');
   assert.equal(manifest.product, 'SecureAssess');
   assert.equal(manifest.files.length, 2);
   assert.ok(manifest.files.every((f) => /^[a-f0-9]{64}$/.test(f.sha256)));
@@ -107,6 +107,10 @@ test('NSIS scripts: data preserved, shortcuts, no silent failure paths', () => {
   // Every File source the scripts reference is produced by the build.
   assert.match(server, /PAYLOAD/);
   assert.match(student, /PAYLOAD/);
+  for (const script of [server, student]) {
+    assert.match(script, /NUMERIC_VERSION/, 'beta version keeps numeric Windows file version');
+    assert.ok(!script.includes('VIProductVersion "${VERSION}.0"'));
+  }
 });
 
 test('payload file list helper is deterministic', () => {

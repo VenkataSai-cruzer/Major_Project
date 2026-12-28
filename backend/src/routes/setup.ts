@@ -49,7 +49,7 @@ router.get('/status', (_req: Request, res: Response) => {
   const needsSetup = adminCount() === 0;
   res.json({
     needsSetup,
-    version: process.env.APP_VERSION || '1.0.0',
+    version: process.env.APP_VERSION || '0.1.0-beta',
     // Only useful during first setup; harmless facts about this server.
     serverAddress: needsSetup ? serverLanAddress() : null,
     suggestedLabSubnet: needsSetup ? suggestedLabSubnet() : null,
