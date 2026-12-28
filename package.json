@@ -1,6 +1,6 @@
 {
   "name": "secureassess",
-  "version": "1.0.0",
+  "version": "0.1.0-beta",
   "description": "Anti-Cheat Adaptive Assignment Portal",
   "private": true,
   "workspaces": [
@@ -14,7 +14,7 @@
     "start:lab": "npm run build && npm start --workspace=backend",
     "test": "npm run test --workspace=backend",
     "typecheck": "npm run typecheck --workspace=backend && npx tsc --noEmit -p frontend/tsconfig.json",
-    "test:all": "npm run typecheck && npm test && npm run test:frontend && npm run test:agent && npm run test:installer && npm run build",
+    "test:all": "npm run typecheck && npm test && npm run test:frontend && npm run test:agent && npm run test:installer && npm run test:website && npm run build",
     "test:frontend": "npm run test --workspace=frontend",
     "test:e2e": "npm run build && playwright test",
     "test:e2e:only": "playwright test",
@@ -24,7 +24,8 @@
     "format": "prettier --write \"eslint.config.js\" \".prettierrc.json\" \"docs/CODE-HEALTH.md\" \"README.md\"",
     "format:check": "prettier --check \"eslint.config.js\" \".prettierrc.json\" \"docs/CODE-HEALTH.md\" \"README.md\"",
     "test:load": "npm run build --workspace=backend && node scripts/load-test.mjs",
-    "test:installer": "node --test installer/test/installer.test.mjs"
+    "test:installer": "node --test installer/test/installer.test.mjs",
+    "test:website": "node --test website/test/website.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

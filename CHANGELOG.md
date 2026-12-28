@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — feat/beta-release-site
+
+### Added
+- **Public beta website** in `website/` (static, no build step): features,
+  screenshots, install order, Server/Student beta downloads, system
+  requirements, honest pilot/SmartScreen warning, privacy and support.
+- **Beta release kit**: `docs/RELEASE-BETA.md` owner steps and ready
+  `docs/release-notes-v0.1.0-beta.md`; product version is now
+  `0.1.0-beta` (Windows numeric file version stays `0.1.0.0`).
+
 ## Unreleased — feat/installers
 
 ### Added

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- SecureAssess mark: navy rounded square, white shield check. Flat,
+       institutional, no gradients. installer/make-icon.py draws the same
+       mark into a Windows .ico at build time. -->
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="#17365d"/>
+  <path d="M128 44 L196 70 V126 C196 172 166 202 128 216 C90 202 60 172 60 126 V70 Z"
+        fill="none" stroke="#ffffff" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M94 128 L118 152 L164 102" fill="none" stroke="#ffffff"
+        stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

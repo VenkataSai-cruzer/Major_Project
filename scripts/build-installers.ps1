@@ -18,6 +18,8 @@ $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $root
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+# Windows file version must be numeric: 0.1.0-beta -> 0.1.0.0
+$numericVersion = (($version -replace '-.*$', '') + '.0')
 $build = Join-Path $root "build"
 New-Item -ItemType Directory -Force -Path $build | Out-Null
 
@@ -62,9 +64,9 @@ python installer/make-icon.py (Join-Path $build "secureassess.ico")
 Write-Host "==> Building installers with NSIS"
 Push-Location installer
 try {
-  makensis "/DVERSION=$version" "/DPAYLOAD=..\build\payload-server"  "/DICON=..\build\secureassess.ico" server.nsi
+  makensis "/DVERSION=$version" "/DNUMERIC_VERSION=$numericVersion" "/DPAYLOAD=..\build\payload-server"  "/DICON=..\build\secureassess.ico" server.nsi
   if ($LASTEXITCODE -ne 0) { throw "Server installer build failed." }
-  makensis "/DVERSION=$version" "/DPAYLOAD=..\build\payload-student" "/DICON=..\build\secureassess.ico" student.nsi
+  makensis "/DVERSION=$version" "/DNUMERIC_VERSION=$numericVersion" "/DPAYLOAD=..\build\payload-student" "/DICON=..\build\secureassess.ico" student.nsi
   if ($LASTEXITCODE -ne 0) { throw "Student installer build failed." }
 } finally { Pop-Location }
 

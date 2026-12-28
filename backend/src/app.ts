@@ -141,7 +141,7 @@ export function createApp(): express.Express {
     res.json({
       status: dbOk ? 'ok' : 'degraded',
       db: dbOk ? 'sqlite-ok' : 'sqlite-error',
-      version: process.env.APP_VERSION || '1.0.0',
+      version: process.env.APP_VERSION || '0.1.0-beta',
       commit: process.env.GIT_COMMIT || null,
       nodeEnv: process.env.NODE_ENV || 'development',
       uptimeSeconds: Math.round(process.uptime()),
@@ -169,7 +169,7 @@ export function createApp(): express.Express {
     } catch { agentVersion = null; }
     res.json({
       product: 'SecureAssess',
-      version: process.env.APP_VERSION || '1.0.0',
+      version: process.env.APP_VERSION || '0.1.0-beta',
       agentVersion,
       commit: process.env.GIT_COMMIT || null,
     });

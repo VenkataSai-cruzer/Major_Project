@@ -13,7 +13,10 @@ RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 
 !ifndef VERSION
-  !define VERSION "1.0.0"
+  !define VERSION "0.1.0-beta"
+!endif
+!ifndef NUMERIC_VERSION
+  !define NUMERIC_VERSION "0.1.0.0"
 !endif
 !ifndef PAYLOAD
   !define PAYLOAD "..\build\payload-server"
@@ -28,7 +31,7 @@ InstallDir "$PROGRAMFILES64\SecureAssess"
 InstallDirRegKey HKLM "Software\SecureAssess\Server" "InstallDir"
 Icon "${ICON}"
 UninstallIcon "${ICON}"
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${NUMERIC_VERSION}"
 VIAddVersionKey "ProductName" "SecureAssess Server"
 VIAddVersionKey "CompanyName" "SecureAssess"
 VIAddVersionKey "FileDescription" "SecureAssess lab exam server"
