@@ -54,7 +54,8 @@ export type AuditEventType =
   | 'BACKUP_FAILED'
   | 'BACKUP_RESTORED'
   | 'INFRA_NETWORK_PROFILE_ROLLED_BACK'
-  | 'INFRA_NETWORK_PROFILE_VALIDATION_FAILED';
+  | 'INFRA_NETWORK_PROFILE_VALIDATION_FAILED'
+  | 'SETUP_COMPLETE';
 
 const SENSITIVE_KEY = /pass|secret|token|hash|cookie|authorization|otp|csrf/i;
 const MAX_STRING = 500;

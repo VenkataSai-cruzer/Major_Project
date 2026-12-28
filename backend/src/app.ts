@@ -26,6 +26,7 @@ import deviceEnrollRoutes from './routes/deviceEnroll';
 import lobbyRoutes from './routes/lobby';
 import agentRoutes from './routes/agent';
 import backupRoutes, { backupStatusRouter } from './routes/backup';
+import setupRoutes from './routes/setup';
 import infrastructureRoutes from './infrastructure/router';
 import { authenticate, requireTeacher } from './middleware/auth';
 import { setupSocketHandlers } from './socket/handlers';
@@ -103,6 +104,8 @@ export function createApp(): express.Express {
   // Source PDFs are examination material: staff-only, never publicly served.
   app.use('/uploads', authenticate, requireTeacher, express.static(path.join(__dirname, '../uploads')));
 
+  // First-run setup wizard (installer): locks forever once an admin exists.
+  app.use('/api/setup', setupRoutes);
   app.use('/api/auth', authRoutes);
   app.use('/api/admin', adminRoutes);
   // Examination management routes are registered before the general exam router:
@@ -152,6 +155,24 @@ export function createApp(): express.Express {
   // Simple health in plain words for teacher/admin home screens.
   app.get('/api/health/simple', authenticate, requireTeacher, (_req, res) => {
     res.json(simpleHealth());
+  });
+
+  // Update manifest: what version this lab server runs. Installers and the
+  // release pipeline use the same shape (installer/update-manifest.schema.json).
+  // Student agents already auto-update from this server; a server update is
+  // applied by running the newer Server installer (data is preserved) and is
+  // never applied during a live exam.
+  app.get('/api/version', (_req, res) => {
+    let agentVersion: string | null = null;
+    try {
+      agentVersion = require('./services/agent').readAgentPackage()?.version ?? null;
+    } catch { agentVersion = null; }
+    res.json({
+      product: 'SecureAssess',
+      version: process.env.APP_VERSION || '1.0.0',
+      agentVersion,
+      commit: process.env.GIT_COMMIT || null,
+    });
   });
 
   app.use('/api', (_req, res) => {

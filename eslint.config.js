@@ -49,7 +49,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['agent/**/*.js', 'scripts/**/*.mjs'],
+    files: ['agent/**/*.js', 'scripts/**/*.mjs', 'installer/**/*.mjs'],
     languageOptions: {
       globals: { ...globals.node },
       sourceType: 'module',
