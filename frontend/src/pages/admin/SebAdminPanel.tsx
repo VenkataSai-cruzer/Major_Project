@@ -88,8 +88,8 @@ export default function SebAdminPanel() {
   return (
     <div className="card" aria-label="Safe Exam Browser strong lock">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 font-semibold text-white">
-          <Lock size={16} className="text-indigo-400" /> Safe Exam Browser (strong lock)
+        <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+          <Lock size={16} className="text-brand-700" /> Safe Exam Browser (strong lock)
         </h2>
         <button
           onClick={() => void load()}
@@ -100,45 +100,45 @@ export default function SebAdminPanel() {
         </button>
       </div>
 
-      <p className="mb-4 text-sm text-white/50">
+      <p className="mb-4 text-sm text-slate-600">
         Teachers choose “Safe Exam Browser (strong)” per exam. The Lab Agent launches SEB with a
         fresh config from this server, and the server refuses that exam in Chrome. Install SEB
         once on student PCs (see docs/STRONG-LOCK-SEB.md); config updates are automatic.
       </p>
 
       {error && (
-        <p role="alert" className="mb-4 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-200">
+        <p role="alert" className="mb-4 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-700">
           Could not load SEB status: {error}
         </p>
       )}
 
       {status && (
         <dl className="mb-4 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-          <div className="rounded-xl bg-white/5 px-4 py-3">
-            <dt className="text-white/40">Quit password</dt>
-            <dd className="font-semibold text-white">
+          <div className="rounded-xl bg-slate-50 px-4 py-3">
+            <dt className="text-slate-600">Quit password</dt>
+            <dd className="font-semibold text-slate-900">
               {status.quitPasswordSet
                 ? `Set (${status.quitPasswordSource === 'env' ? 'server env' : 'admin'})`
                 : 'Not set — students could quit SEB freely. Set one below.'}
             </dd>
           </div>
-          <div className="rounded-xl bg-white/5 px-4 py-3">
-            <dt className="text-white/40">Accepted SEB configs</dt>
-            <dd className="font-semibold text-white">
+          <div className="rounded-xl bg-slate-50 px-4 py-3">
+            <dt className="text-slate-600">Accepted SEB configs</dt>
+            <dd className="font-semibold text-slate-900">
               {status.acceptedKeyCount} generated config(s) pass the server check
             </dd>
           </div>
-          <div className="rounded-xl bg-white/5 px-4 py-3">
-            <dt className="text-white/40">Last config generated</dt>
-            <dd className="font-semibold text-white">
+          <div className="rounded-xl bg-slate-50 px-4 py-3">
+            <dt className="text-slate-600">Last config generated</dt>
+            <dd className="font-semibold text-slate-900">
               {status.lastConfigGeneratedAt
                 ? `${new Date(status.lastConfigGeneratedAt).toLocaleString()} · ${status.lastConfigOrigin ?? ''}`
                 : 'Never'}
             </dd>
           </div>
-          <div className="rounded-xl bg-white/5 px-4 py-3">
-            <dt className="text-white/40">Browser Exam Key</dt>
-            <dd className="font-semibold text-white">
+          <div className="rounded-xl bg-slate-50 px-4 py-3">
+            <dt className="text-slate-600">Browser Exam Key</dt>
+            <dd className="font-semibold text-slate-900">
               {status.browserExamKeyPinned
                 ? 'Pinned on server (extra check on)'
                 : 'Not pinned — Config Key check is active'}
@@ -149,7 +149,7 @@ export default function SebAdminPanel() {
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-56 flex-1">
-          <label className="mb-1 block text-xs text-white/50" htmlFor="seb-quit-password">
+          <label className="mb-1 block text-xs text-slate-600" htmlFor="seb-quit-password">
             Teacher quit password (students must not know it)
           </label>
           <input
@@ -177,7 +177,7 @@ export default function SebAdminPanel() {
           <Download size={14} /> {downloading ? 'Preparing…' : 'Download lab .seb config'}
         </button>
       </div>
-      <p className="mt-2 text-xs text-white/30">
+      <p className="mt-2 text-xs text-slate-500">
         Rotating the password invalidates old .seb files on the server check. The Lab Agent
         fetches a fresh config at the next Launch, so PCs do not need revisiting.
       </p>

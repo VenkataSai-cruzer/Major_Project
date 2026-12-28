@@ -435,12 +435,12 @@ export default function InfrastructurePage() {
   const approvedDevices = devices.filter((device) => device.status === 'approved').length;
 
   return (
-    <div className="min-h-screen bg-navy-950 flex flex-col">
-      <header className="border-b border-navy-800/50 px-6 py-4 flex items-center justify-between">
+    <div className="min-h-screen bg-slate-100 flex flex-col">
+      <header className="app-header px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Network className="w-7 h-7 text-indigo-400" />
-          <h1 className="text-xl font-bold text-white">Infrastructure</h1>
-          <span className="text-white/30 text-sm">/ Network policy</span>
+          <Network className="w-7 h-7 text-brand-700" />
+          <h1 className="text-xl font-bold text-slate-900">Infrastructure</h1>
+          <span className="text-slate-500 text-sm">/ Network policy</span>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -479,11 +479,11 @@ export default function InfrastructurePage() {
       <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
         <div className="card border-amber-500/30 bg-amber-500/5">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 text-amber-700 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-amber-200">Application policy only</p>
-              <p className="text-white/50 text-sm mt-1">
-                These settings control which networks PROCTIFY accepts examination traffic from. Saving a CIDR
+              <p className="font-semibold text-amber-800">Application policy only</p>
+              <p className="text-slate-600 text-sm mt-1">
+                These settings control which networks SecureAssess accepts examination traffic from. Saving a CIDR
                 does not change the operating-system network adapter, router, switch, DHCP, VLAN or firewall.
               </p>
             </div>
@@ -492,37 +492,37 @@ export default function InfrastructurePage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="card">
-            <p className="text-white/40 text-xs uppercase tracking-wide">Environment boundary</p>
+            <p className="text-slate-600 text-xs uppercase tracking-wide">Environment boundary</p>
             <div className="flex flex-wrap gap-2 mt-3">
               {(policy?.boundary ?? []).length === 0 ? (
-                <span className="text-red-400 text-sm">LAB_SUBNET_CIDRS is not configured.</span>
+                <span className="text-red-700 text-sm">LAB_SUBNET_CIDRS is not configured.</span>
               ) : (
                 policy!.boundary.map((cidr) => (
-                  <span key={cidr} className="bg-white/5 border border-white/10 rounded-lg px-2.5 py-1 text-sm text-white">
+                  <span key={cidr} className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-sm text-slate-900">
                     {cidr}
                   </span>
                 ))
               )}
             </div>
-            <p className="text-white/30 text-xs mt-3">Profiles may narrow this boundary, never expand it.</p>
+            <p className="text-slate-500 text-xs mt-3">Profiles may narrow this boundary, never expand it.</p>
           </div>
 
           <div className="card">
-            <p className="text-white/40 text-xs uppercase tracking-wide">Effective policy</p>
-            <p className="text-white font-semibold mt-2">
+            <p className="text-slate-600 text-xs uppercase tracking-wide">Effective policy</p>
+            <p className="text-slate-900 font-semibold mt-2">
               {policy?.effective.source === 'profile'
                 ? policy.effective.profileName || 'Active profile'
                 : 'Environment boundary'}
             </p>
             <div className="flex flex-wrap gap-2 mt-2">
               {(policy?.effective.cidrs ?? []).map((cidr) => (
-                <span key={cidr} className="bg-indigo-500/15 border border-indigo-500/30 rounded-lg px-2.5 py-1 text-sm text-indigo-200">
+                <span key={cidr} className="bg-brand-500/15 border border-brand-500/30 rounded-lg px-2.5 py-1 text-sm text-brand-700">
                   {cidr}
                 </span>
               ))}
             </div>
             {policy?.effective.profileInvalid && (
-              <p className="text-red-400 text-xs mt-3">
+              <p className="text-red-700 text-xs mt-3">
                 The active profile is outside the current boundary and was not applied.
               </p>
             )}
@@ -530,9 +530,9 @@ export default function InfrastructurePage() {
 
           <div className="card flex flex-col justify-between">
             <div>
-              <p className="text-white/40 text-xs uppercase tracking-wide">Active profile</p>
-              <p className="text-white font-semibold mt-2">{activeProfile?.name ?? 'None'}</p>
-              <p className="text-white/30 text-xs mt-1">
+              <p className="text-slate-600 text-xs uppercase tracking-wide">Active profile</p>
+              <p className="text-slate-900 font-semibold mt-2">{activeProfile?.name ?? 'None'}</p>
+              <p className="text-slate-500 text-xs mt-1">
                 {activeProfile ? activeProfile.cidrs.join(', ') : 'Examination start uses the environment boundary.'}
               </p>
             </div>
@@ -549,19 +549,19 @@ export default function InfrastructurePage() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <div className="xl:col-span-2 card">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-semibold text-white flex items-center gap-2">
-                <Server size={16} className="text-indigo-400" /> Network profiles
+              <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                <Server size={16} className="text-brand-700" /> Network profiles
               </h2>
-              <span className="text-white/30 text-sm">{profiles.length} saved</span>
+              <span className="text-slate-500 text-sm">{profiles.length} saved</span>
             </div>
 
             {profiles.length === 0 ? (
-              <p className="text-white/30 text-sm py-8 text-center">No network profiles yet.</p>
+              <p className="text-slate-500 text-sm py-8 text-center">No network profiles yet.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="table-wrap">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-white/40 border-b border-white/10">
+                    <tr className="text-left text-slate-600 border-b border-slate-200">
                       <th className="py-2 pr-4 font-medium">Name</th>
                       <th className="py-2 pr-4 font-medium">CIDRs</th>
                       <th className="py-2 pr-4 font-medium">State</th>
@@ -570,39 +570,39 @@ export default function InfrastructurePage() {
                   </thead>
                   <tbody>
                     {profiles.map((profile) => (
-                      <tr key={profile.id} className="border-b border-white/5 last:border-0">
+                      <tr key={profile.id} className="border-b border-slate-200 last:border-0">
                         <td className="py-3 pr-4">
-                          <p className="text-white font-medium">{profile.name}</p>
-                          {profile.description && <p className="text-white/30 text-xs mt-0.5">{profile.description}</p>}
+                          <p className="text-slate-900 font-medium">{profile.name}</p>
+                          {profile.description && <p className="text-slate-500 text-xs mt-0.5">{profile.description}</p>}
                         </td>
-                        <td className="py-3 pr-4 text-white/60">
+                        <td className="py-3 pr-4 text-slate-700">
                           <div className="flex flex-wrap gap-1.5">
                             {profile.cidrs.map((cidr) => (
-                              <span key={cidr} className="bg-white/5 rounded px-2 py-0.5 text-xs">{cidr}</span>
+                              <span key={cidr} className="bg-slate-50 rounded px-2 py-0.5 text-xs">{cidr}</span>
                             ))}
                           </div>
                         </td>
                         <td className="py-3 pr-4">
                           {profile.isActive ? (
-                            <span className="inline-flex items-center gap-1.5 text-emerald-400 text-xs bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1">
+                            <span className="inline-flex items-center gap-1.5 text-emerald-700 text-xs bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1">
                               <CheckCircle2 size={12} /> Active
                             </span>
                           ) : (
-                            <span className="text-white/40 text-xs">Inactive</span>
+                            <span className="text-slate-600 text-xs">Inactive</span>
                           )}
                         </td>
                         <td className="py-3 text-right whitespace-nowrap">
                           <button
                             onClick={() => startEdit(profile)}
                             disabled={profile.isActive}
-                            className="text-indigo-300 hover:text-indigo-200 text-xs disabled:opacity-30 disabled:cursor-not-allowed mr-3"
+                            className="text-brand-700 hover:text-brand-700 text-xs disabled:opacity-30 disabled:cursor-not-allowed mr-3"
                           >
                             Edit
                           </button>
                           <button
                             onClick={() => activate(profile)}
                             disabled={profile.isActive || busyId === profile.id}
-                            className="text-emerald-300 hover:text-emerald-200 text-xs disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="text-emerald-700 hover:text-emerald-700 text-xs disabled:opacity-30 disabled:cursor-not-allowed"
                           >
                             {busyId === profile.id ? 'Activating...' : 'Activate'}
                           </button>
@@ -616,14 +616,14 @@ export default function InfrastructurePage() {
           </div>
 
           <div className="card">
-            <h2 className="font-semibold text-white flex items-center gap-2 mb-4">
-              <ShieldCheck size={16} className="text-indigo-400" />
+            <h2 className="font-semibold text-slate-900 flex items-center gap-2 mb-4">
+              <ShieldCheck size={16} className="text-brand-700" />
               {editingId ? 'Edit profile' : 'New profile'}
             </h2>
 
             <div className="space-y-3">
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Name</label>
+                <label className="text-xs text-slate-600 mb-1 block">Name</label>
                 <input
                   className="input"
                   value={form.name}
@@ -633,7 +633,7 @@ export default function InfrastructurePage() {
               </div>
 
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Description (optional)</label>
+                <label className="text-xs text-slate-600 mb-1 block">Description (optional)</label>
                 <input
                   className="input"
                   value={form.description}
@@ -643,14 +643,14 @@ export default function InfrastructurePage() {
               </div>
 
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Laboratory CIDRs</label>
+                <label className="text-xs text-slate-600 mb-1 block">Laboratory CIDRs</label>
                 <textarea
                   className="input resize-none h-28 font-mono text-sm"
                   value={form.cidrs}
                   onChange={(event) => setForm({ ...form, cidrs: event.target.value })}
                   placeholder={'10.20.5.0/24\n10.20.6.0/24'}
                 />
-                <p className="text-white/30 text-xs mt-1">One CIDR per line, or comma-separated.</p>
+                <p className="text-slate-500 text-xs mt-1">One CIDR per line, or comma-separated.</p>
               </div>
 
               <div className="flex gap-2 pt-1">
@@ -672,15 +672,15 @@ export default function InfrastructurePage() {
         </div>
 
         {issuedCredential && (
-          <div className="card border-indigo-500/30 bg-indigo-500/5">
+          <div className="card border-brand-500/30 bg-brand-500/5">
             <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
               <div className="min-w-0">
-                <p className="font-semibold text-indigo-200">Copy this credential now — it will not be shown again</p>
-                <p className="text-white/50 text-sm mt-1">
+                <p className="font-semibold text-brand-700">Copy this credential now — it will not be shown again</p>
+                <p className="text-slate-600 text-sm mt-1">
                   Store it in the Lab Agent configuration for <span className="font-mono">{issuedCredential.deviceId}</span>.
-                  PROCTIFY stores only a hash and cannot retrieve the value later.
+                  SecureAssess stores only a hash and cannot retrieve the value later.
                 </p>
-                <code className="block mt-3 bg-navy-950/70 border border-white/10 rounded-lg px-3 py-2 text-xs font-mono text-indigo-100 break-all">
+                <code className="block mt-3 bg-slate-900/50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono text-brand-700 break-all">
                   {issuedCredential.credential}
                 </code>
               </div>
@@ -697,18 +697,18 @@ export default function InfrastructurePage() {
         )}
 
         {issuedEnrollment && (
-          <div className="card border-indigo-500/30 bg-indigo-500/5">
+          <div className="card border-brand-500/30 bg-brand-500/5">
             <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
               <div className="min-w-0">
-                <p className="font-semibold text-indigo-200">
+                <p className="font-semibold text-brand-700">
                   Enrollment link for {issuedEnrollment.name} — shown only once
                 </p>
-                <p className="text-white/50 text-sm mt-1">
+                <p className="text-slate-600 text-sm mt-1">
                   Open this link on <span className="font-mono">{issuedEnrollment.deviceId}</span> itself
                   (no login needed). It enrolls that PC’s browser once and then stops working.
                   Expires {formatDateTime(issuedEnrollment.expiresAt)}.
                 </p>
-                <code className="block mt-3 bg-navy-950/70 border border-white/10 rounded-lg px-3 py-2 text-xs font-mono text-indigo-100 break-all">
+                <code className="block mt-3 bg-slate-900/50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono text-brand-700 break-all">
                   {issuedEnrollment.link}
                 </code>
               </div>
@@ -730,28 +730,28 @@ export default function InfrastructurePage() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <div className="xl:col-span-2 card">
             <div className="flex items-center justify-between mb-2">
-              <h2 className="font-semibold text-white flex items-center gap-2">
-                <Monitor size={16} className="text-indigo-400" /> Laboratory computers
+              <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                <Monitor size={16} className="text-brand-700" /> Laboratory computers
               </h2>
-              <span className="text-white/30 text-sm">
+              <span className="text-slate-500 text-sm">
                 {devices.length} registered · {approvedDevices} approved
               </span>
             </div>
 
             {devices.length > 0 && (
-              <p className="text-amber-300/80 text-xs mb-4">
+              <p className="text-amber-700/80 text-xs mb-4">
                 Device verification is active. Students must present an approved device credential on every examination
                 request. IP address and heartbeat do not prove physical presence.
               </p>
             )}
 
             {devices.length === 0 ? (
-              <p className="text-white/30 text-sm py-8 text-center">No laboratory computers registered.</p>
+              <p className="text-slate-500 text-sm py-8 text-center">No laboratory computers registered.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="table-wrap">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-white/40 border-b border-white/10">
+                    <tr className="text-left text-slate-600 border-b border-slate-200">
                       <th className="py-2 pr-4 font-medium">Computer</th>
                       <th className="py-2 pr-4 font-medium">Lab / IP</th>
                       <th className="py-2 pr-4 font-medium">Status</th>
@@ -762,38 +762,38 @@ export default function InfrastructurePage() {
                   </thead>
                   <tbody>
                     {devices.map((device) => (
-                      <tr key={device.id} className="border-b border-white/5 last:border-0">
+                      <tr key={device.id} className="border-b border-slate-200 last:border-0">
                         <td className="py-3 pr-4">
-                          <p className="text-white font-medium">{device.name}</p>
-                          <p className="text-white/40 text-xs font-mono mt-0.5">{device.deviceId}</p>
+                          <p className="text-slate-900 font-medium">{device.name}</p>
+                          <p className="text-slate-600 text-xs font-mono mt-0.5">{device.deviceId}</p>
                         </td>
-                        <td className="py-3 pr-4 text-white/60">
+                        <td className="py-3 pr-4 text-slate-700">
                           <p>{device.labRoom || '—'}</p>
-                          <p className="text-white/30 text-xs font-mono mt-0.5">{device.assignedIp || 'No address'}</p>
+                          <p className="text-slate-500 text-xs font-mono mt-0.5">{device.assignedIp || 'No address'}</p>
                         </td>
                         <td className="py-3 pr-4">
                           {device.status === 'approved' ? (
-                            <span className="inline-flex items-center gap-1.5 text-emerald-400 text-xs bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1">
+                            <span className="inline-flex items-center gap-1.5 text-emerald-700 text-xs bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1">
                               <CheckCircle2 size={12} /> Approved
                             </span>
                           ) : device.status === 'pending' ? (
-                            <span className="inline-flex items-center gap-1.5 text-amber-300 text-xs bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-1">
+                            <span className="inline-flex items-center gap-1.5 text-amber-700 text-xs bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-1">
                               Pending
                             </span>
                           ) : (
-                            <span className="text-red-400 text-xs">Revoked</span>
+                            <span className="text-red-700 text-xs">Revoked</span>
                           )}
                         </td>
-                        <td className="py-3 pr-4 text-white/40 text-xs">
+                        <td className="py-3 pr-4 text-slate-600 text-xs">
                           {device.enrolledAt ? formatDateTime(device.enrolledAt) : 'Not yet'}
                         </td>
-                        <td className="py-3 pr-4 text-white/40 text-xs">{formatDateTime(device.lastSeenAt)}</td>
+                        <td className="py-3 pr-4 text-slate-600 text-xs">{formatDateTime(device.lastSeenAt)}</td>
                         <td className="py-3 text-right whitespace-nowrap">
                           {device.status === 'pending' && (
                             <button
                               onClick={() => approveDevice(device)}
                               disabled={busyDeviceId === device.id}
-                              className="text-emerald-300 hover:text-emerald-200 text-xs disabled:opacity-30 mr-3"
+                              className="text-emerald-700 hover:text-emerald-700 text-xs disabled:opacity-30 mr-3"
                             >
                               Approve
                             </button>
@@ -802,7 +802,7 @@ export default function InfrastructurePage() {
                             <button
                               onClick={() => revokeDevice(device)}
                               disabled={busyDeviceId === device.id}
-                              className="text-red-300 hover:text-red-200 text-xs disabled:opacity-30 mr-3"
+                              className="text-red-700 hover:text-red-700 text-xs disabled:opacity-30 mr-3"
                             >
                               Revoke
                             </button>
@@ -810,7 +810,7 @@ export default function InfrastructurePage() {
                           <button
                             onClick={() => newEnrollmentCode(device)}
                             disabled={busyDeviceId === device.id}
-                            className="text-indigo-300 hover:text-indigo-200 text-xs disabled:opacity-30 mr-3"
+                            className="text-brand-700 hover:text-brand-700 text-xs disabled:opacity-30 mr-3"
                             title="Create a one-time link to enroll this PC's browser"
                           >
                             {busyDeviceId === device.id ? 'Working…' : 'New enrollment code'}
@@ -818,14 +818,14 @@ export default function InfrastructurePage() {
                           <button
                             onClick={() => rotateDevice(device)}
                             disabled={busyDeviceId === device.id}
-                            className="text-indigo-300 hover:text-indigo-200 text-xs disabled:opacity-30"
+                            className="text-brand-700 hover:text-brand-700 text-xs disabled:opacity-30"
                           >
                             Rotate credential
                           </button>
                           <button
                             onClick={() => toggleDeviceRole(device)}
                             disabled={busyDeviceId === device.id}
-                            className="text-amber-300 hover:text-amber-200 text-xs disabled:opacity-30 ml-3"
+                            className="text-amber-700 hover:text-amber-800 text-xs disabled:opacity-30 ml-3"
                             title="Console = server PC (admin/teacher only, no student exam). Student PC = exam only."
                           >
                             {device.deviceRole === 'console' ? 'Console PC — make student' : 'Make console PC'}
@@ -841,10 +841,10 @@ export default function InfrastructurePage() {
 
           <div className="space-y-6">
           <div className="card">
-            <h2 className="font-semibold text-white flex items-center gap-2 mb-2">
-              <Monitor size={16} className="text-indigo-400" /> Create a whole lab
+            <h2 className="font-semibold text-slate-900 flex items-center gap-2 mb-2">
+              <Monitor size={16} className="text-brand-700" /> Create a whole lab
             </h2>
-            <p className="text-white/40 text-xs mb-4 leading-relaxed">
+            <p className="text-slate-600 text-xs mb-4 leading-relaxed">
               Creates every PC in the lab at once and gives one enrollment link per PC. Open each
               link on its own PC (no login, nothing to install) — that browser is then enrolled.
               Updates reach every PC automatically because it is just the web app.
@@ -852,7 +852,7 @@ export default function InfrastructurePage() {
 
             <div className="space-y-3">
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Lab room</label>
+                <label className="text-xs text-slate-600 mb-1 block">Lab room</label>
                 <input
                   className="input"
                   value={bulkForm.labRoom}
@@ -862,19 +862,19 @@ export default function InfrastructurePage() {
               </div>
 
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Computer name prefix</label>
+                <label className="text-xs text-slate-600 mb-1 block">Computer name prefix</label>
                 <input
                   className="input font-mono"
                   value={bulkForm.prefix}
                   onChange={(event) => setBulkForm({ ...bulkForm, prefix: event.target.value })}
                   placeholder="LAB-PC-"
                 />
-                <p className="text-white/30 text-xs mt-1">Names become LAB-PC-01, LAB-PC-02, …</p>
+                <p className="text-slate-500 text-xs mt-1">Names become LAB-PC-01, LAB-PC-02, …</p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs text-white/50 mb-1 block">How many PCs</label>
+                  <label className="text-xs text-slate-600 mb-1 block">How many PCs</label>
                   <input
                     className="input"
                     type="number"
@@ -885,7 +885,7 @@ export default function InfrastructurePage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-white/50 mb-1 block">Start number</label>
+                  <label className="text-xs text-slate-600 mb-1 block">Start number</label>
                   <input
                     className="input"
                     type="number"
@@ -904,7 +904,7 @@ export default function InfrastructurePage() {
                 <Link2 size={14} /> {bulkSaving ? 'Creating computers…' : 'Create computers + enrollment links'}
               </button>
 
-              <p className="text-white/30 text-xs leading-relaxed">
+              <p className="text-slate-500 text-xs leading-relaxed">
                 Each enrollment code works once and is shown only once — copy or print the list
                 straight after creating. Browser enrollment can be copied by someone with access to
                 that browser profile; an installed Lab Agent is the stronger end state.
@@ -913,13 +913,13 @@ export default function InfrastructurePage() {
           </div>
 
           <div className="card">
-            <h2 className="font-semibold text-white flex items-center gap-2 mb-4">
-              <Plus size={16} className="text-indigo-400" /> Register computer
+            <h2 className="font-semibold text-slate-900 flex items-center gap-2 mb-4">
+              <Plus size={16} className="text-brand-700" /> Register computer
             </h2>
 
             <div className="space-y-3">
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Device ID</label>
+                <label className="text-xs text-slate-600 mb-1 block">Device ID</label>
                 <input
                   className="input font-mono"
                   value={deviceForm.deviceId}
@@ -929,7 +929,7 @@ export default function InfrastructurePage() {
               </div>
 
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Computer name</label>
+                <label className="text-xs text-slate-600 mb-1 block">Computer name</label>
                 <input
                   className="input"
                   value={deviceForm.name}
@@ -939,7 +939,7 @@ export default function InfrastructurePage() {
               </div>
 
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Lab or room</label>
+                <label className="text-xs text-slate-600 mb-1 block">Lab or room</label>
                 <input
                   className="input"
                   value={deviceForm.labRoom}
@@ -949,14 +949,14 @@ export default function InfrastructurePage() {
               </div>
 
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Assigned IP (optional)</label>
+                <label className="text-xs text-slate-600 mb-1 block">Assigned IP (optional)</label>
                 <input
                   className="input font-mono"
                   value={deviceForm.assignedIp}
                   onChange={(event) => setDeviceForm({ ...deviceForm, assignedIp: event.target.value })}
                   placeholder="10.20.5.21"
                 />
-                <p className="text-white/30 text-xs mt-1">Informational only. IP never establishes device identity.</p>
+                <p className="text-slate-500 text-xs mt-1">Informational only. IP never establishes device identity.</p>
               </div>
 
               <button
@@ -967,8 +967,8 @@ export default function InfrastructurePage() {
                 <KeyRound size={14} /> {deviceSaving ? 'Registering...' : 'Register and issue credential'}
               </button>
 
-              <p className="text-white/30 text-xs">
-                The credential is generated in this browser and sent once. PROCTIFY stores only a hash; copy it into the
+              <p className="text-slate-500 text-xs">
+                The credential is generated in this browser and sent once. SecureAssess stores only a hash; copy it into the
                 Lab Agent configuration immediately.
               </p>
             </div>
@@ -977,10 +977,10 @@ export default function InfrastructurePage() {
         </div>
 
         {bulkResult && bulkResult.length > 0 && (
-          <div id="bulk-enrollment-links" className="card border-indigo-500/30 bg-indigo-500/5">
+          <div id="bulk-enrollment-links" className="card border-brand-500/30 bg-brand-500/5">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-2">
-              <h2 className="font-semibold text-white flex items-center gap-2">
-                <Link2 size={16} className="text-indigo-400" />
+              <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                <Link2 size={16} className="text-brand-700" />
                 Enrollment links — {bulkResult.length} computer{bulkResult.length === 1 ? '' : 's'}
                 {bulkResult[0].labRoom ? ` · ${bulkResult[0].labRoom}` : ''}
               </h2>
@@ -1000,14 +1000,14 @@ export default function InfrastructurePage() {
                 </button>
               </div>
             </div>
-            <p className="text-amber-300/80 text-xs mb-4">
+            <p className="text-amber-700/80 text-xs mb-4">
               Shown only once. Open each link only on its own PC — it enrolls that PC’s browser and
               then stops working. Codes expire {formatDateTime(bulkResult[0].expiresAt)}.
             </p>
             <div className="overflow-auto max-h-[32rem]">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-white/40 border-b border-white/10">
+                  <tr className="text-left text-slate-600 border-b border-slate-200">
                     <th className="py-2 pr-4 font-medium">Computer</th>
                     <th className="py-2 pr-4 font-medium">Lab</th>
                     <th className="py-2 pr-4 font-medium">Status</th>
@@ -1019,20 +1019,20 @@ export default function InfrastructurePage() {
                   {bulkResult.map((device) => {
                     const link = enrollmentLink(device.enrollPath);
                     return (
-                      <tr key={device.id} className="border-b border-white/5 last:border-0">
+                      <tr key={device.id} className="border-b border-slate-200 last:border-0">
                         <td className="py-2.5 pr-4">
-                          <p className="text-white font-medium">{device.name}</p>
-                          <p className="text-white/40 text-xs font-mono mt-0.5">{device.deviceId}</p>
+                          <p className="text-slate-900 font-medium">{device.name}</p>
+                          <p className="text-slate-600 text-xs font-mono mt-0.5">{device.deviceId}</p>
                         </td>
-                        <td className="py-2.5 pr-4 text-white/60">{device.labRoom || '—'}</td>
-                        <td className="py-2.5 pr-4 text-white/60 capitalize">{device.status}</td>
+                        <td className="py-2.5 pr-4 text-slate-700">{device.labRoom || '—'}</td>
+                        <td className="py-2.5 pr-4 text-slate-700 capitalize">{device.status}</td>
                         <td className="py-2.5 pr-4">
-                          <code className="text-xs font-mono text-indigo-200 break-all">{link}</code>
+                          <code className="text-xs font-mono text-brand-700 break-all">{link}</code>
                         </td>
                         <td className="py-2.5 text-right whitespace-nowrap">
                           <button
                             onClick={() => copyText(link, `Enrollment link for ${device.name} copied. Open it only on that PC.`)}
-                            className="text-indigo-300 hover:text-indigo-200 text-xs inline-flex items-center gap-1"
+                            className="text-brand-700 hover:text-brand-700 text-xs inline-flex items-center gap-1"
                           >
                             <Copy size={12} /> Copy link
                           </button>
@@ -1050,46 +1050,46 @@ export default function InfrastructurePage() {
 
         <div className="card">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="font-semibold text-white flex items-center gap-2">
-              <Server size={16} className="text-indigo-400" /> Server network diagnostics
+            <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+              <Server size={16} className="text-brand-700" /> Server network diagnostics
             </h2>
-            <span className="text-white/30 text-xs">Read-only</span>
+            <span className="text-slate-500 text-xs">Read-only</span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <div className="bg-white/5 rounded-xl p-4">
-              <p className="text-white/40 text-xs uppercase tracking-wide mb-2">Configured</p>
+            <div className="bg-slate-50 rounded-xl p-4">
+              <p className="text-slate-600 text-xs uppercase tracking-wide mb-2">Configured</p>
               <dl className="text-sm space-y-1">
                 <div className="flex justify-between gap-3">
-                  <dt className="text-white/40">Boundary</dt>
-                  <dd className="text-white text-right">{diagnostics?.configured.environmentBoundary.join(', ') || '—'}</dd>
+                  <dt className="text-slate-600">Boundary</dt>
+                  <dd className="text-slate-900 text-right">{diagnostics?.configured.environmentBoundary.join(', ') || '—'}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <dt className="text-white/40">Effective CIDRs</dt>
-                  <dd className="text-white text-right">{diagnostics?.configured.effectiveCIDRs.join(', ') || '—'}</dd>
+                  <dt className="text-slate-600">Effective CIDRs</dt>
+                  <dd className="text-slate-900 text-right">{diagnostics?.configured.effectiveCIDRs.join(', ') || '—'}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <dt className="text-white/40">Trusted proxies</dt>
-                  <dd className="text-white text-right">{diagnostics?.configured.trustedProxies.join(', ') || 'None'}</dd>
+                  <dt className="text-slate-600">Trusted proxies</dt>
+                  <dd className="text-slate-900 text-right">{diagnostics?.configured.trustedProxies.join(', ') || 'None'}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <dt className="text-white/40">Source</dt>
-                  <dd className="text-white text-right">{diagnostics?.configured.policySource || '—'}</dd>
+                  <dt className="text-slate-600">Source</dt>
+                  <dd className="text-slate-900 text-right">{diagnostics?.configured.policySource || '—'}</dd>
                 </div>
               </dl>
             </div>
 
-            <div className="bg-white/5 rounded-xl p-4">
-              <p className="text-white/40 text-xs uppercase tracking-wide mb-2">Observed interfaces</p>
+            <div className="bg-slate-50 rounded-xl p-4">
+              <p className="text-slate-600 text-xs uppercase tracking-wide mb-2">Observed interfaces</p>
               <div className="max-h-40 overflow-y-auto text-sm">
                 {(diagnostics?.observed ?? []).length === 0 ? (
-                  <p className="text-white/30">No interfaces reported.</p>
+                  <p className="text-slate-500">No interfaces reported.</p>
                 ) : (
                   <ul className="space-y-1.5">
                     {diagnostics!.observed.map((entry, index) => (
                       <li key={`${entry.name}-${entry.address}-${index}`} className="flex justify-between gap-3">
-                        <span className="text-white/40">{entry.name}</span>
-                        <span className="text-white font-mono text-xs text-right">
+                        <span className="text-slate-600">{entry.name}</span>
+                        <span className="text-slate-900 font-mono text-xs text-right">
                           {entry.address}
                           {entry.cidr ? ` (${entry.cidr})` : ''}
                         </span>
@@ -1101,7 +1101,7 @@ export default function InfrastructurePage() {
             </div>
           </div>
 
-          <p className="text-white/30 text-xs">{diagnostics?.note}</p>
+          <p className="text-slate-500 text-xs">{diagnostics?.note}</p>
         </div>
       </main>
     </div>

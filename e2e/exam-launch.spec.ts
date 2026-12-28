@@ -23,7 +23,7 @@ test('teacher launch -> identity screen, no start -> teacher Start -> student st
   teacher.on('dialog', (d) => d.accept());
   admin.on('dialog', (d) => d.accept());
 
-  await login(admin, '/admin/login', 'Admin ID or email', 'ADM001', 'Cedar!Quilt2027', 'Sign in to Admin Portal');
+  await login(admin, '/admin/login', 'Admin ID or email', 'ADM001', 'Cedar!Quilt2027', 'Sign In');
   await expect(admin.getByRole('button', { name: /Infrastructure/ })).toBeVisible();
 
   const registry = await adminCtx.request.post('/api/admin/students/import-registry', {
@@ -75,23 +75,15 @@ test('teacher launch -> identity screen, no start -> teacher Start -> student st
   // Seating + identity approval (teacher UI clicks).
   await teacher.goto(`/teacher/exam/${examId}/candidates`);
   await expect(teacher.getByText(/seating/i).first()).toBeVisible();
+  await teacher.locator('#seating-lab-room').fill('Launch Lab');
   await teacher.getByRole('button', { name: /Assign seats|Re-assign seats/ }).click();
   await expect(teacher.getByText('LNCH001').first()).toBeVisible();
   await teacher.getByRole('button', { name: /Approve identity/ }).first().click();
   await expect(teacher.getByText(/approved/i).first()).toBeVisible();
 
-  // Student signs in on the enrolled PC and waits (listener page open).
-  await login(student, '/student/login', 'Roll number', 'LNCH001', tempPassword, 'Enter student portal');
-  // Temp password forces a change before the waiting page.
-  await expect(student.getByRole('heading', { name: 'Change Password' })).toBeVisible({ timeout: 20_000 });
-  const pwInputs = student.locator('input[type="password"]');
-  await pwInputs.nth(0).fill(tempPassword);
-  await pwInputs.nth(1).fill('Mango!Quilt2027');
-  await pwInputs.nth(2).fill('Mango!Quilt2027');
-  await student.getByRole('button', { name: /Update Password|Change Password/ }).click();
-  await expect(student.getByText(/password.*(updated|changed)/i).first()).toBeVisible({ timeout: 20_000 });
-  await student.goto('/student');
-  await expect(student.getByText(/Waiting for Exam/).first()).toBeVisible({ timeout: 20_000 });
+  // Student lobby on enrolled PC: no login, waiting for teacher Launch.
+  await student.goto('/');
+  await expect(student.getByText(/Waiting for seat assignment|Waiting for teacher to start/).first()).toBeVisible({ timeout: 20_000 });
 
   // Teacher dashboard: select exam, click Launch exam.
   await teacher.goto('/teacher');
@@ -100,9 +92,8 @@ test('teacher launch -> identity screen, no start -> teacher Start -> student st
 
   // Student PC: identity + exam details, and NO Start button yet.
   await expect(student.getByText('Launch E2E Exam')).toBeVisible({ timeout: 20_000 });
-  await expect(student.getByRole('dialog', { name: 'Exam launch screen' }).getByText(/Registered number:/)).toBeVisible();
-  await expect(student.getByText(/Waiting for your teacher to start/)).toBeVisible();
-  await expect(student.getByRole('button', { name: /Start Exam/ })).toHaveCount(0);
+  await expect(student.getByText(/Registered No: LNCH001/)).toBeVisible();
+  await expect(student.getByRole('button', { name: /Waiting for teacher to start/ })).toBeDisabled();
 
   // Teacher sees launch status counts.
   await expect(teacher.getByText(/1\/1 launched/)).toBeVisible({ timeout: 20_000 });

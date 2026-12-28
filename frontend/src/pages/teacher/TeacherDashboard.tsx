@@ -182,7 +182,7 @@ export default function TeacherDashboard() {
       }
 
       const violationLabel = data.violationType.replace(/_/g, ' ');
-      toast.error(`⚠️ System ${data.systemNo} (${data.studentName}): ${violationLabel}`, { duration: 5000 });
+      toast.error(`System ${data.systemNo} (${data.studentName}): ${violationLabel}`, { duration: 5000 });
     };
     socket.on(SOCKET_EVENTS.VIOLATION_ALERT, onViolation);
 
@@ -244,7 +244,7 @@ export default function TeacherDashboard() {
       }
       if (data.action === 'launch') { toast.success('Launch command sent to student PCs'); void loadLaunchStatus(); }
       else if (data.action === 'start') toast.success('Exam started for all students');
-      else if (data.action === 'pause') toast('Exam paused', { icon: '⏸️' });
+      else if (data.action === 'pause') toast('Exam paused');
       else if (data.action === 'resume') toast.success('Exam resumed');
       else if (data.action === 'stop') { toast('Exam stopped', { icon: '⏹️' }); loadExams(); }
       else if (data.action === 'force_submit') toast('Force submitted student exam', { icon: '📤' });
@@ -370,19 +370,19 @@ export default function TeacherDashboard() {
   const connectedCount = studentList.filter((s) => s.connected).length;
 
   return (
-    <div className="min-h-screen bg-navy-950 flex flex-col">
+    <div className="min-h-dvh bg-slate-100 flex flex-col">
       <ConnectionBanner />
       {/* Header */}
-      <header className="border-b border-navy-800/50 px-6 py-4 flex items-center justify-between">
+      <header className="app-header px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-7 h-7 text-indigo-400" />
-            <h1 className="text-xl font-bold text-white">PROCTIFY</h1>
-            <span className="text-white/30 text-sm">/ Teacher Dashboard</span>
+            <ShieldCheck className="w-7 h-7 text-brand-700" />
+            <h1 className="text-xl font-bold text-slate-900">SecureAssess</h1>
+            <span className="text-slate-500 text-sm">/ Teacher Dashboard</span>
           </div>
           {/* Socket status */}
           <div className={`flex items-center gap-1.5 text-xs px-3 py-1 rounded-full border ${
-            socketConnected ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' : 'text-red-400 border-red-500/30 bg-red-500/10'
+            socketConnected ? 'text-emerald-700 border-emerald-500/30 bg-emerald-500/10' : 'text-red-700 border-red-500/30 bg-red-500/10'
           }`}>
             {socketConnected ? <Wifi size={12} /> : <WifiOff size={12} />}
             {socketConnected ? 'Live' : 'Disconnected'}
@@ -407,17 +407,17 @@ export default function TeacherDashboard() {
 
       <div className="flex-1 flex overflow-hidden">
         {/* Main Content */}
-        <main className="flex-1 overflow-y-auto p-6 space-y-6">
+        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 space-y-6">
           {examsError && (
             <div role="alert" className="card flex items-center justify-between gap-4 border-red-500/30 bg-red-500/5">
-              <p className="text-sm text-red-200">Could not load examinations: {examsError}</p>
+              <p className="text-sm text-red-700">Could not load examinations: {examsError}</p>
               <button onClick={loadExams} className="btn-secondary shrink-0 text-sm py-2">
                 Retry
               </button>
             </div>
           )}
           {/* Stats Bar */}
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
             {[
               { label: 'Connected', value: connectedCount, icon: Users, color: 'indigo' },
               { label: 'Total Students', value: studentList.length, icon: GraduationCap2, color: 'purple' },
@@ -429,8 +429,8 @@ export default function TeacherDashboard() {
                   <stat.icon className={`w-5 h-5 text-${stat.color}-400`} />
                 </div>
                 <div>
-                  <p className="text-white/50 text-xs">{stat.label}</p>
-                  <p className={`font-bold ${stat.isText ? 'text-sm text-white truncate max-w-[120px]' : 'text-2xl text-white'}`}>
+                  <p className="text-slate-600 text-xs">{stat.label}</p>
+                  <p className={`font-bold ${stat.isText ? 'text-sm text-slate-900 truncate max-w-[120px]' : 'text-2xl text-slate-900'}`}>
                     {stat.value}
                   </p>
                 </div>
@@ -441,8 +441,8 @@ export default function TeacherDashboard() {
           {/* Exam Selector + Controls */}
           <div className="card">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-semibold text-white flex items-center gap-2">
-                <Monitor size={16} className="text-indigo-400" /> Exam Control Panel
+              <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                <Monitor size={16} className="text-brand-700" /> Exam Control Panel
               </h2>
               <button
                 onClick={() => { if (selectedExamId) setShowUploadPDF(true); else toast.error('Select an exam first'); }}
@@ -527,18 +527,18 @@ export default function TeacherDashboard() {
 
           {/* Student Grid */}
           <div>
-            <h2 className="font-semibold text-white mb-4 flex items-center gap-2">
-              <Users size={16} className="text-indigo-400" />
+            <h2 className="font-semibold text-slate-900 mb-4 flex items-center gap-2">
+              <Users size={16} className="text-brand-700" />
               Student Monitors
-              <span className="text-white/40 text-sm font-normal">({connectedCount}/{studentList.length} connected)</span>
+              <span className="text-slate-600 text-sm font-normal">({connectedCount}/{studentList.length} connected)</span>
             </h2>
             {studentList.length === 0 ? (
-              <div className="card text-center py-16 text-white/30">
+              <div className="card text-center py-16 text-slate-500">
                 <Monitor className="w-12 h-12 mx-auto mb-3 opacity-30" />
                 <p>Waiting for students to connect...</p>
               </div>
             ) : (
-              <div className="grid grid-cols-3 xl:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <AnimatePresence>
                   {studentList.map((student) => (
                     <motion.div
@@ -568,13 +568,13 @@ export default function TeacherDashboard() {
         </main>
 
         {/* Violation Sidebar */}
-        <aside className="w-80 border-l border-navy-800/50 flex flex-col">
-          <div className="p-4 border-b border-navy-800/50 flex items-center justify-between">
+        <aside className="w-80 border-l border-slate-200 flex flex-col">
+          <div className="p-4 border-b border-slate-200 flex items-center justify-between">
             <h3 className="font-semibold flex items-center gap-2 text-sm">
-              <AlertTriangle size={14} className="text-red-400" />
+              <AlertTriangle size={14} className="text-red-700" />
               Live Violations
             </h3>
-            <span className="bg-red-500/20 text-red-400 text-xs px-2 py-0.5 rounded-full">
+            <span className="bg-red-500/20 text-red-700 text-xs px-2 py-0.5 rounded-full">
               {totalViolations}
             </span>
           </div>

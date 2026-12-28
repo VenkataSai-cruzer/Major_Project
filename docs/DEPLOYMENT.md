@@ -40,7 +40,7 @@ Pick one good PC as server. Keep it ON during exams. Give it a **fixed IP**
 - **Linux (systemd):** create `/etc/systemd/system/proctify.service`:
   ```ini
   [Unit]
-  Description=Proctify lab server
+  Description=SecureAssess lab server
   After=network.target
   [Service]
   WorkingDirectory=/opt/proctify

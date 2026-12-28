@@ -21,7 +21,7 @@ export default function StudentAvatar({ name, photoUrl, className = 'h-10 w-10 t
       <img
         src={photoUrl}
         alt={`Photo of ${name}`}
-        className={`${className} shrink-0 rounded-xl object-cover ring-1 ring-white/20`}
+        className={`${className} shrink-0 rounded-xl object-cover ring-1 ring-slate-300`}
         onError={() => setPhotoFailed(true)}
       />
     );
@@ -30,7 +30,7 @@ export default function StudentAvatar({ name, photoUrl, className = 'h-10 w-10 t
   return (
     <span
       aria-label={`No photo for ${name}`}
-      className={`${className} flex shrink-0 items-center justify-center rounded-xl bg-indigo-600/25 font-bold text-indigo-200 ring-1 ring-indigo-500/30`}
+      className={`${className} flex shrink-0 items-center justify-center rounded-xl bg-brand-600/25 font-bold text-brand-700 ring-1 ring-indigo-500/30`}
     >
       {studentInitials(name)}
     </span>

@@ -58,7 +58,7 @@ describe('DeviceEnrollPage', () => {
     expect(window.location.hash).toBe('');
     expect(screen.getByRole('link', { name: /student sign in/i })).toHaveAttribute(
       'href',
-      '/student/login'
+      '/'
     );
   });
 

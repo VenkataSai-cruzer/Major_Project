@@ -20,7 +20,7 @@ function CrossAppRedirect({ to }: { to: string }) {
 export function ProtectedRoute({
   children,
   roles,
-  loginPath = '/login',
+  loginPath = '/',
   allowPasswordChange = false,
 }: {
   children: ReactNode;
@@ -32,7 +32,7 @@ export function ProtectedRoute({
   if (loading) return <LoadingSpinner />;
   // Frontend routing is a convenience only. Every API call is authorized server-side.
   if (!user) return <Navigate to={loginPath} replace />;
-  if (user.mustChangePassword && !allowPasswordChange) {
+  if (user.mustChangePassword && user.role !== 'student' && !allowPasswordChange) {
     const accountPath =
       user.role === 'admin' ? '/admin/account' : user.role === 'teacher' ? '/teacher/account' : '/account/settings';
     return <Navigate to={accountPath} replace />;

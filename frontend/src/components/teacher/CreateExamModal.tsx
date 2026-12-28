@@ -102,30 +102,30 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+      className="modal-overlay"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <motion.div
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
-        className="card w-full max-w-md max-h-[90vh] overflow-y-auto"
+        className="card modal-panel max-w-md"
       >
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-indigo-600/20 flex items-center justify-center">
-              <BookOpen size={16} className="text-indigo-400" />
+            <div className="w-9 h-9 rounded-lg bg-brand-600/20 flex items-center justify-center">
+              <BookOpen size={16} className="text-brand-700" />
             </div>
             <h2 className="font-bold text-lg">Create New Exam</h2>
           </div>
-          <button onClick={onClose} className="text-white/40 hover:text-white transition-colors">
+          <button onClick={onClose} className="text-slate-600 hover:text-slate-900 transition-colors">
             <X size={20} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="text-xs text-white/50 mb-1.5 block">Exam Title *</label>
+            <label className="text-xs text-slate-600 mb-1.5 block">Exam Title *</label>
             <input
               className="input"
               placeholder="e.g. Computer Networks Mid-Term"
@@ -136,7 +136,7 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
           </div>
 
           <div>
-            <label className="text-xs text-white/50 mb-1.5 block">Description</label>
+            <label className="text-xs text-slate-600 mb-1.5 block">Description</label>
             <textarea
               className="input resize-none h-20"
               placeholder="Optional description..."
@@ -147,7 +147,7 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-xs text-white/50 mb-1.5 block">Duration (minutes)</label>
+              <label className="text-xs text-slate-600 mb-1.5 block">Duration (minutes)</label>
               <input
                 type="number"
                 className="input"
@@ -157,7 +157,7 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
               />
             </div>
             <div>
-              <label className="text-xs text-white/50 mb-1.5 block">Violation Threshold</label>
+              <label className="text-xs text-slate-600 mb-1.5 block">Violation Threshold</label>
               <input
                 type="number"
                 className="input"
@@ -169,7 +169,7 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
           </div>
 
           <div>
-            <label className="text-xs text-white/50 mb-1.5 block">Points deducted per violation</label>
+            <label className="text-xs text-slate-600 mb-1.5 block">Points deducted per violation</label>
             <input
               type="number"
               className="input"
@@ -186,18 +186,18 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
           />
 
           <div>
-            <label className="text-xs text-white/50 mb-1.5 block">
+            <label className="text-xs text-slate-600 mb-1.5 block">
               Students from registry (optional)
             </label>
             {sectionsError ? (
               <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
-                <p className="text-red-300 text-xs">{sectionsError} You can still create the exam and add sections later.</p>
-                <button type="button" onClick={loadSections} className="text-red-200 text-xs font-semibold mt-1">
+                <p className="text-red-700 text-xs">{sectionsError} You can still create the exam and add sections later.</p>
+                <button type="button" onClick={loadSections} className="text-red-700 text-xs font-semibold mt-1">
                   Retry loading sections
                 </button>
               </div>
             ) : sections.length === 0 ? (
-              <p className="text-white/30 text-xs">
+              <p className="text-slate-500 text-xs">
                 No class/sections in the registry yet — create the exam now, add students later from Candidates.
               </p>
             ) : (
@@ -206,15 +206,15 @@ export default function CreateExamModal({ onClose, onCreated }: Props) {
                   {sections.map((entry) => (
                     <label
                       key={sectionKey(entry)}
-                      className="flex items-center gap-3 rounded-lg px-3 py-2 cursor-pointer hover:bg-white/5 border border-white/5"
+                      className="flex items-center gap-3 rounded-lg px-3 py-2 cursor-pointer hover:bg-slate-50 border border-slate-200"
                     >
                       <input
                         type="checkbox"
                         checked={selectedSections.has(sectionKey(entry))}
                         onChange={() => toggleSection(entry)}
                       />
-                      <span className="flex-1 text-white text-sm">{sectionLabel(entry)}</span>
-                      <span className="text-white/40 text-xs">{entry.count} students</span>
+                      <span className="flex-1 text-slate-900 text-sm">{sectionLabel(entry)}</span>
+                      <span className="text-slate-600 text-xs">{entry.count} students</span>
                     </label>
                   ))}
                 </div>

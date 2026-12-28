@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { PublicOnly, ProtectedRoute } from '../components/RouteGuards';
+import PageTransition from '../components/ui/PageTransition';
 import StaffLoginPage from '../pages/StaffLoginPage';
 import AccountSettingsPage from '../pages/AccountSettingsPage';
 import TeacherDashboard from '../pages/teacher/TeacherDashboard';
@@ -28,6 +29,7 @@ export default function TeacherApp() {
   );
 
   return (
+    <PageTransition>
     <Routes>
       <Route path="/teacher/login" element={<PublicOnly><StaffLoginPage /></PublicOnly>} />
       <Route path="/teacher" element={teacher(<TeacherDashboard />)} />
@@ -48,5 +50,6 @@ export default function TeacherApp() {
       <Route path="/account/settings" element={<Navigate to="/teacher/account" replace />} />
       <Route path="*" element={<Navigate to="/teacher" replace />} />
     </Routes>
+    </PageTransition>
   );
 }

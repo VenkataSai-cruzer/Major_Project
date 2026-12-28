@@ -177,12 +177,12 @@ export default function EquipmentPage() {
   const mockResults = equipment.some((item) => item.observation.mock);
 
   return (
-    <div className="min-h-screen bg-navy-950 flex flex-col">
-      <header className="border-b border-navy-800/50 px-6 py-4 flex items-center justify-between">
+    <div className="min-h-screen bg-slate-100 flex flex-col">
+      <header className="app-header px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Router className="w-7 h-7 text-indigo-400" />
-          <h1 className="text-xl font-bold text-white">Equipment monitoring</h1>
-          <span className="text-white/30 text-sm">/ Read-only</span>
+          <Router className="w-7 h-7 text-brand-700" />
+          <h1 className="text-xl font-bold text-slate-900">Equipment monitoring</h1>
+          <span className="text-slate-500 text-sm">/ Read-only</span>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -207,16 +207,16 @@ export default function EquipmentPage() {
       <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
         <div className="card border-amber-500/30 bg-amber-500/5">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 text-amber-700 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-amber-200">Reachability only — no device configuration</p>
-              <p className="text-white/50 text-sm mt-1">
-                PROCTIFY performs a read-only TCP connection to the management port. It does not query or change router or
+              <p className="font-semibold text-amber-800">Reachability only — no device configuration</p>
+              <p className="text-slate-600 text-sm mt-1">
+                SecureAssess performs a read-only TCP connection to the management port. It does not query or change router or
                 switch configuration, VLANs, ports, firmware or credentials. SNMP health data is not collected and no
                 vendor protocol is claimed as supported. IP reachability does not prove physical location.
               </p>
               {mockResults && (
-                <p className="text-amber-300 text-sm mt-2 font-semibold">
+                <p className="text-amber-700 text-sm mt-2 font-semibold">
                   MOCK RESULTS present: at least one observation came from the test adapter, not real hardware.
                 </p>
               )}
@@ -227,19 +227,19 @@ export default function EquipmentPage() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <div className="xl:col-span-2 card">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-semibold text-white flex items-center gap-2">
-                <Router size={16} className="text-indigo-400" /> Network equipment
+              <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                <Router size={16} className="text-brand-700" /> Network equipment
               </h2>
-              <span className="text-white/30 text-sm">{equipment.length} registered</span>
+              <span className="text-slate-500 text-sm">{equipment.length} registered</span>
             </div>
 
             {equipment.length === 0 ? (
-              <p className="text-white/30 text-sm py-8 text-center">No routers or switches registered.</p>
+              <p className="text-slate-500 text-sm py-8 text-center">No routers or switches registered.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="table-wrap">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-white/40 border-b border-white/10">
+                    <tr className="text-left text-slate-600 border-b border-slate-200">
                       <th className="py-2 pr-4 font-medium">Equipment</th>
                       <th className="py-2 pr-4 font-medium">Management</th>
                       <th className="py-2 pr-4 font-medium">Observed</th>
@@ -249,42 +249,42 @@ export default function EquipmentPage() {
                   </thead>
                   <tbody>
                     {equipment.map((item) => (
-                      <tr key={item.id} className="border-b border-white/5 last:border-0">
+                      <tr key={item.id} className="border-b border-slate-200 last:border-0">
                         <td className="py-3 pr-4">
-                          <p className="text-white font-medium">{item.name}</p>
-                          <p className="text-white/30 text-xs mt-0.5 capitalize">
+                          <p className="text-slate-900 font-medium">{item.name}</p>
+                          <p className="text-slate-500 text-xs mt-0.5 capitalize">
                             {item.type}
                             {item.vendor ? ` · ${item.vendor}` : ''}
                             {item.model ? ` ${item.model}` : ''}
                           </p>
                         </td>
                         <td className="py-3 pr-4">
-                          <p className="text-white/60 font-mono text-xs">
+                          <p className="text-slate-700 font-mono text-xs">
                             {item.managementHost}:{item.managementPort}
                           </p>
-                          <p className="text-white/30 text-xs mt-0.5">{item.labRoom || 'No room recorded'}</p>
+                          <p className="text-slate-500 text-xs mt-0.5">{item.labRoom || 'No room recorded'}</p>
                         </td>
                         <td className="py-3 pr-4">
                           {!item.monitoringEnabled ? (
-                            <span className="text-white/40 text-xs">Monitoring disabled</span>
+                            <span className="text-slate-600 text-xs">Monitoring disabled</span>
                           ) : item.observation.status === 'reachable' ? (
-                            <span className="inline-flex items-center gap-1.5 text-emerald-400 text-xs bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1">
+                            <span className="inline-flex items-center gap-1.5 text-emerald-700 text-xs bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1">
                               Reachable{item.observation.latencyMs !== null ? ` · ${item.observation.latencyMs} ms` : ''}
                             </span>
                           ) : item.observation.status === 'unreachable' ? (
-                            <span className="inline-flex items-center gap-1.5 text-red-400 text-xs bg-red-500/10 border border-red-500/30 rounded-full px-2.5 py-1">
+                            <span className="inline-flex items-center gap-1.5 text-red-700 text-xs bg-red-500/10 border border-red-500/30 rounded-full px-2.5 py-1">
                               Unreachable{item.observation.errorCode ? ` · ${item.observation.errorCode}` : ''}
                             </span>
                           ) : (
-                            <span className="text-white/40 text-xs">Not checked</span>
+                            <span className="text-slate-600 text-xs">Not checked</span>
                           )}
                           {item.observation.mock && (
-                            <p className="text-amber-300/80 text-[11px] mt-1">MOCK RESULT</p>
+                            <p className="text-amber-700/80 text-[11px] mt-1">MOCK RESULT</p>
                           )}
                         </td>
-                        <td className="py-3 pr-4 text-white/40 text-xs">
+                        <td className="py-3 pr-4 text-slate-600 text-xs">
                           <p>{item.observation.lastCheckedAt || 'Never'}</p>
-                          <p className="text-white/25 mt-0.5">
+                          <p className="text-slate-500 mt-0.5">
                             Last success: {item.observation.lastSuccessAt || 'Never'}
                           </p>
                         </td>
@@ -292,20 +292,20 @@ export default function EquipmentPage() {
                           <button
                             onClick={() => pollOne(item)}
                             disabled={busyId === item.id || !item.monitoringEnabled}
-                            className="text-indigo-300 hover:text-indigo-200 text-xs disabled:opacity-30 disabled:cursor-not-allowed mr-3"
+                            className="text-brand-700 hover:text-brand-700 text-xs disabled:opacity-30 disabled:cursor-not-allowed mr-3"
                           >
                             {busyId === item.id ? 'Checking...' : 'Poll now'}
                           </button>
                           <button
                             onClick={() => startEdit(item)}
-                            className="text-white/60 hover:text-white text-xs mr-3"
+                            className="text-slate-700 hover:text-slate-900 text-xs mr-3"
                           >
                             Edit
                           </button>
                           <button
                             onClick={() => toggleMonitoring(item)}
                             disabled={busyId === item.id}
-                            className="text-amber-300 hover:text-amber-200 text-xs disabled:opacity-30"
+                            className="text-amber-700 hover:text-amber-800 text-xs disabled:opacity-30"
                           >
                             {item.monitoringEnabled ? 'Disable' : 'Enable'}
                           </button>
@@ -319,14 +319,14 @@ export default function EquipmentPage() {
           </div>
 
           <div className="card">
-            <h2 className="font-semibold text-white flex items-center gap-2 mb-4">
-              {editingId ? <Pencil size={16} className="text-indigo-400" /> : <Plus size={16} className="text-indigo-400" />}
+            <h2 className="font-semibold text-slate-900 flex items-center gap-2 mb-4">
+              {editingId ? <Pencil size={16} className="text-brand-700" /> : <Plus size={16} className="text-brand-700" />}
               {editingId ? 'Edit equipment' : 'Register equipment'}
             </h2>
 
             <div className="space-y-3">
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Name</label>
+                <label className="text-xs text-slate-600 mb-1 block">Name</label>
                 <input
                   className="input"
                   value={form.name}
@@ -336,7 +336,7 @@ export default function EquipmentPage() {
               </div>
 
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Type</label>
+                <label className="text-xs text-slate-600 mb-1 block">Type</label>
                 <select
                   className="input"
                   value={form.type}
@@ -349,7 +349,7 @@ export default function EquipmentPage() {
 
               <div className="grid grid-cols-3 gap-2">
                 <div className="col-span-2">
-                  <label className="text-xs text-white/50 mb-1 block">Management IP / hostname</label>
+                  <label className="text-xs text-slate-600 mb-1 block">Management IP / hostname</label>
                   <input
                     className="input font-mono"
                     value={form.managementHost}
@@ -358,7 +358,7 @@ export default function EquipmentPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-white/50 mb-1 block">Port</label>
+                  <label className="text-xs text-slate-600 mb-1 block">Port</label>
                   <input
                     className="input font-mono"
                     value={form.managementPort}
@@ -370,7 +370,7 @@ export default function EquipmentPage() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-xs text-white/50 mb-1 block">Vendor (optional)</label>
+                  <label className="text-xs text-slate-600 mb-1 block">Vendor (optional)</label>
                   <input
                     className="input"
                     value={form.vendor}
@@ -379,7 +379,7 @@ export default function EquipmentPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-white/50 mb-1 block">Model (optional)</label>
+                  <label className="text-xs text-slate-600 mb-1 block">Model (optional)</label>
                   <input
                     className="input"
                     value={form.model}
@@ -390,7 +390,7 @@ export default function EquipmentPage() {
               </div>
 
               <div>
-                <label className="text-xs text-white/50 mb-1 block">Lab or room</label>
+                <label className="text-xs text-slate-600 mb-1 block">Lab or room</label>
                 <input
                   className="input"
                   value={form.labRoom}
@@ -399,7 +399,7 @@ export default function EquipmentPage() {
                 />
               </div>
 
-              <label className="flex items-center gap-2 text-sm text-white/60">
+              <label className="flex items-center gap-2 text-sm text-slate-700">
                 <input
                   type="checkbox"
                   checked={form.monitoringEnabled}
@@ -423,7 +423,7 @@ export default function EquipmentPage() {
                 </button>
               </div>
 
-              <p className="text-white/30 text-xs">
+              <p className="text-slate-500 text-xs">
                 No credentials are stored. The supported check is an unauthenticated TCP reachability probe, so SNMP or
                 vendor-specific health cannot be shown yet.
               </p>

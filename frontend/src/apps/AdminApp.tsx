@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { PublicOnly, ProtectedRoute } from '../components/RouteGuards';
+import PageTransition from '../components/ui/PageTransition';
 import AdminLoginPage from '../pages/AdminLoginPage';
 import AccountSettingsPage from '../pages/AccountSettingsPage';
 import AdminDashboard from '../pages/admin/AdminDashboard';
@@ -21,6 +22,7 @@ export default function AdminApp() {
   );
 
   return (
+    <PageTransition>
     <Routes>
       <Route path="/admin/login" element={<PublicOnly><AdminLoginPage /></PublicOnly>} />
       <Route path="/admin" element={admin(<AdminDashboard />)} />
@@ -37,5 +39,6 @@ export default function AdminApp() {
       <Route path="/account/reset" element={<Navigate to="/admin/login" replace />} />
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>
+    </PageTransition>
   );
 }

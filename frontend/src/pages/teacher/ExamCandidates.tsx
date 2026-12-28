@@ -423,12 +423,12 @@ export default function ExamCandidates() {
   };
 
   return (
-    <div className="min-h-screen bg-navy-950 flex flex-col">
-      <header className="border-b border-navy-800/50 px-6 py-4 flex items-center justify-between">
+    <div className="min-h-screen bg-slate-100 flex flex-col">
+      <header className="app-header px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Users className="w-7 h-7 text-indigo-400" />
-          <h1 className="text-xl font-bold text-white">{data?.examTitle || 'Examination'}</h1>
-          <span className="text-white/30 text-sm">/ Candidates</span>
+          <Users className="w-7 h-7 text-brand-700" />
+          <h1 className="text-xl font-bold text-slate-900">{data?.examTitle || 'Examination'}</h1>
+          <span className="text-slate-500 text-sm">/ Candidates</span>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -452,18 +452,18 @@ export default function ExamCandidates() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
         {loading && !data ? (
-          <p className="text-white/30 text-sm py-16 text-center">Loading candidates...</p>
+          <p className="text-slate-500 text-sm py-16 text-center">Loading candidates...</p>
         ) : !data ? (
-          <p className="text-red-400 text-sm py-16 text-center">Candidates could not be loaded.</p>
+          <p className="text-red-700 text-sm py-16 text-center">Candidates could not be loaded.</p>
         ) : (
           <>
             {!data.canStart && (
               <div className="card border-amber-500/30 bg-amber-500/5">
                 <div className="flex items-start gap-3">
-                  <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-5 h-5 text-amber-700 flex-shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-semibold text-amber-200">No assigned teacher</p>
-                    <p className="text-white/50 text-sm mt-1">
+                    <p className="font-semibold text-amber-800">No assigned teacher</p>
+                    <p className="text-slate-600 text-sm mt-1">
                       Students cannot start this examination until it has an assigned teacher. An administrator must
                       assign one; the student start gate rejects every candidate otherwise.
                     </p>
@@ -480,8 +480,8 @@ export default function ExamCandidates() {
                 { label: 'Exam status', value: data.examStatus },
               ].map((stat) => (
                 <div key={stat.label} className="card">
-                  <p className="text-white/40 text-xs">{stat.label}</p>
-                  <p className="text-2xl font-bold text-white mt-1 capitalize">{stat.value}</p>
+                  <p className="text-slate-600 text-xs">{stat.label}</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1 capitalize">{stat.value}</p>
                 </div>
               ))}
             </div>
@@ -491,29 +491,29 @@ export default function ExamCandidates() {
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
               <div className="space-y-6">
               <div className="card h-fit">
-                <h2 className="font-semibold text-white flex items-center gap-2">
-                  <Users size={16} className="text-indigo-400" /> Add students from registry
+                <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                  <Users size={16} className="text-brand-700" /> Add students from registry
                 </h2>
-                <p className="text-white/40 text-xs mt-2 leading-relaxed">
+                <p className="text-slate-600 text-xs mt-2 leading-relaxed">
                   Main path: students are imported once into the master registry. Pick the
                   class/section(s) writing this exam in this lab slot, add them, then assign seats.
                 </p>
 
                 {sectionsLoading && registrySections.length === 0 ? (
-                  <p className="text-white/30 text-sm py-6 text-center">Loading sections…</p>
+                  <p className="text-slate-500 text-sm py-6 text-center">Loading sections…</p>
                 ) : sectionsError ? (
                   <div role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
-                    <p className="text-red-300 text-xs">{sectionsError}</p>
+                    <p className="text-red-700 text-xs">{sectionsError}</p>
                     <button
                       onClick={loadSections}
                       disabled={sectionsLoading}
-                      className="text-red-200 text-xs font-semibold mt-1 disabled:opacity-40"
+                      className="text-red-700 text-xs font-semibold mt-1 disabled:opacity-40"
                     >
                       Retry loading sections
                     </button>
                   </div>
                 ) : registrySections.length === 0 ? (
-                  <p className="text-white/30 text-sm py-6 text-center">
+                  <p className="text-slate-500 text-sm py-6 text-center">
                     No class/sections in the registry yet. An admin imports students once
                     (Admin → Student Registry), or use the CSV fallback below.
                   </p>
@@ -524,22 +524,22 @@ export default function ExamCandidates() {
                       return (
                         <label
                           key={key}
-                          className="flex items-center gap-3 rounded-lg px-3 py-2 cursor-pointer hover:bg-white/5 border border-white/5"
+                          className="flex items-center gap-3 rounded-lg px-3 py-2 cursor-pointer hover:bg-slate-50 border border-slate-200"
                         >
                           <input
                             type="checkbox"
                             checked={selectedSections.has(key)}
                             onChange={() => toggleSection(entry)}
                           />
-                          <span className="flex-1 text-white text-sm">{sectionLabel(entry)}</span>
-                          <span className="text-white/40 text-xs">{entry.count} students</span>
+                          <span className="flex-1 text-slate-900 text-sm">{sectionLabel(entry)}</span>
+                          <span className="text-slate-600 text-xs">{entry.count} students</span>
                         </label>
                       );
                     })}
                   </div>
                 )}
 
-                <label className="text-xs text-white/50 mt-4 mb-1 block" htmlFor="timetable-slot">
+                <label className="text-xs text-slate-600 mt-4 mb-1 block" htmlFor="timetable-slot">
                   Timetable slot (optional)
                 </label>
                 <input
@@ -562,24 +562,24 @@ export default function ExamCandidates() {
                 </button>
 
                 {sectionsResult && (
-                  <p role="status" className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-300">
+                  <p role="status" className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-700">
                     {sectionsResult}
                   </p>
                 )}
               </div>
 
               <div className="card h-fit">
-                <h2 className="font-semibold text-white flex items-center gap-2">
-                  <Upload size={16} className="text-indigo-400" /> Import candidates (CSV fallback)
+                <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                  <Upload size={16} className="text-brand-700" /> Import candidates (CSV fallback)
                 </h2>
-                <p className="text-white/40 text-xs mt-2 leading-relaxed">
+                <p className="text-slate-600 text-xs mt-2 leading-relaxed">
                   Fallback only — prefer the registry above. Columns:{' '}
-                  <span className="font-mono text-white/60">registeredNumber</span> (or rollNo),{' '}
-                  <span className="font-mono text-white/60">name</span>, and optionally email, department,
+                  <span className="font-mono text-slate-700">registeredNumber</span> (or rollNo),{' '}
+                  <span className="font-mono text-slate-700">name</span>, and optionally email, department,
                   classYear, section, photoUrl. Students are created/reused by registered number and
                   assigned to this exam.
                 </p>
-                <code className="block mt-3 bg-navy-950/70 border border-white/10 rounded-lg px-3 py-2 text-[11px] font-mono text-white/60 overflow-x-auto whitespace-nowrap">
+                <code className="block mt-3 bg-slate-900/50 border border-slate-200 rounded-lg px-3 py-2 text-[11px] font-mono text-slate-700 overflow-x-auto whitespace-nowrap">
                   registeredNumber,name,classYear,section,email,department,photoUrl
                 </code>
 
@@ -597,13 +597,13 @@ export default function ExamCandidates() {
                 {csvFile && (
                   <button
                     onClick={() => setCsvFile(null)}
-                    className="mt-2 w-full text-center text-xs text-white/40 hover:text-white/70"
+                    className="mt-2 w-full text-center text-xs text-slate-600 hover:text-slate-700"
                   >
                     Clear file (paste text instead)
                   </button>
                 )}
 
-                <label className="text-xs text-white/50 mt-4 mb-1 block" htmlFor="csv-paste">
+                <label className="text-xs text-slate-600 mt-4 mb-1 block" htmlFor="csv-paste">
                   …or paste CSV text
                 </label>
                 <textarea
@@ -625,38 +625,38 @@ export default function ExamCandidates() {
 
                 {importError && (
                   <div role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
-                    <p className="text-red-300 text-xs">{importError}</p>
-                    <button onClick={importCsv} disabled={importing} className="text-red-200 text-xs font-semibold mt-1 disabled:opacity-40">
+                    <p className="text-red-700 text-xs">{importError}</p>
+                    <button onClick={importCsv} disabled={importing} className="text-red-700 text-xs font-semibold mt-1 disabled:opacity-40">
                       Retry import
                     </button>
                   </div>
                 )}
 
                 {importResult && (
-                  <div className="mt-4 rounded-lg border border-white/10 bg-white/5 px-3 py-3" role="status">
-                    <p className="text-white text-sm font-medium">Import result</p>
+                  <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3" role="status">
+                    <p className="text-slate-900 text-sm font-medium">Import result</p>
                     <div className="flex flex-wrap gap-1.5 mt-2 text-xs">
-                      <span className="bg-white/5 border border-white/10 rounded-full px-2.5 py-1 text-white/70">
+                      <span className="bg-slate-50 border border-slate-200 rounded-full px-2.5 py-1 text-slate-700">
                         {importResult.summary.totalRows} rows
                       </span>
-                      <span className="bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1 text-emerald-300">
+                      <span className="bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1 text-emerald-700">
                         {importResult.summary.created} created
                       </span>
-                      <span className="bg-indigo-500/10 border border-indigo-500/30 rounded-full px-2.5 py-1 text-indigo-300">
+                      <span className="bg-brand-500/10 border border-brand-500/30 rounded-full px-2.5 py-1 text-brand-700">
                         {importResult.summary.reused} reused
                       </span>
-                      <span className="bg-red-500/10 border border-red-500/30 rounded-full px-2.5 py-1 text-red-300">
+                      <span className="bg-red-500/10 border border-red-500/30 rounded-full px-2.5 py-1 text-red-700">
                         {importResult.summary.rejected} rejected
                       </span>
                     </div>
                     {importResult.rejected.length > 0 && (
-                      <ul className="mt-3 space-y-1 text-xs text-red-300/90 max-h-32 overflow-y-auto">
+                      <ul className="mt-3 space-y-1 text-xs text-red-700/90 max-h-32 overflow-y-auto">
                         {importResult.rejected.map((row, index) => (
                           <li key={index}>{formatRejectedRow(row)}</li>
                         ))}
                       </ul>
                     )}
-                    <p className="text-white/40 text-xs mt-3">
+                    <p className="text-slate-600 text-xs mt-3">
                       Next: choose Shuffle or Roll-number order and assign seats.
                     </p>
                   </div>
@@ -665,17 +665,17 @@ export default function ExamCandidates() {
               </div>
 
               <div className="xl:col-span-2 card p-0 overflow-hidden" id="seating-print-area">
-                <div className="px-6 py-4 border-b border-white/10">
+                <div className="px-6 py-4 border-b border-slate-200">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="font-semibold text-white">Seating &amp; identity approval</h2>
-                      <p className="text-white/40 text-xs mt-1">
+                      <h2 className="font-semibold text-slate-900">Seating &amp; identity approval</h2>
+                      <p className="text-slate-600 text-xs mt-1">
                         {data.examTitle} · each student gets one seat on one enrolled lab PC. The
                         invigilator checks photo + registered number, then approves identity — the
                         exam cannot start on the wrong PC or without approval.
                       </p>
                     </div>
-                    <span className="text-white/40 text-sm">
+                    <span className="text-slate-600 text-sm">
                       {assignments.length} seated · {assignments.filter((a) => a.identityApproved).length} approved
                     </span>
                   </div>
@@ -688,8 +688,8 @@ export default function ExamCandidates() {
                         onClick={() => setSeatingMode('shuffle')}
                         className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition-colors ${
                           seatingMode === 'shuffle'
-                            ? 'border-indigo-500/60 bg-indigo-500/15 text-white'
-                            : 'border-white/10 bg-white/5 text-white/50 hover:text-white'
+                            ? 'border-brand-500/60 bg-brand-500/15 text-slate-900'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-slate-900'
                         }`}
                       >
                         <Shuffle size={15} /> Shuffle
@@ -701,15 +701,15 @@ export default function ExamCandidates() {
                         onClick={() => setSeatingMode('roll')}
                         className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition-colors ${
                           seatingMode === 'roll'
-                            ? 'border-indigo-500/60 bg-indigo-500/15 text-white'
-                            : 'border-white/10 bg-white/5 text-white/50 hover:text-white'
+                            ? 'border-brand-500/60 bg-brand-500/15 text-slate-900'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-slate-900'
                         }`}
                       >
                         <ListOrdered size={15} /> Roll-number order
                       </button>
                     </div>
                     <div className="flex-1 min-w-[10rem]">
-                      <label className="text-xs text-white/50 mb-1 block" htmlFor="seating-lab-room">
+                      <label className="text-xs text-slate-600 mb-1 block" htmlFor="seating-lab-room">
                         Lab room (optional)
                       </label>
                       <input
@@ -732,11 +732,11 @@ export default function ExamCandidates() {
 
                   {seatingError && (
                     <div role="alert" className="no-print mt-3 flex items-start justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
-                      <p className="text-red-300 text-xs leading-relaxed">{seatingError}</p>
+                      <p className="text-red-700 text-xs leading-relaxed">{seatingError}</p>
                       <button
                         onClick={loadSeating}
                         disabled={seatingLoading}
-                        className="shrink-0 text-red-200 text-xs font-semibold disabled:opacity-40"
+                        className="shrink-0 text-red-700 text-xs font-semibold disabled:opacity-40"
                       >
                         Retry
                       </button>
@@ -776,16 +776,16 @@ export default function ExamCandidates() {
                 </div>
 
                 {seatingLoading && assignments.length === 0 ? (
-                  <p className="text-white/30 text-sm py-10 text-center">Loading seating…</p>
+                  <p className="text-slate-500 text-sm py-10 text-center">Loading seating…</p>
                 ) : assignments.length === 0 ? (
-                  <p className="text-white/30 text-sm py-10 text-center px-6">
+                  <p className="text-slate-500 text-sm py-10 text-center px-6">
                     No seats assigned yet. Import candidates, then Assign seats. Without seating,
                     the existing candidate flow works as before.
                   </p>
                 ) : (
                   <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
                     <table className="w-full text-sm">
-                      <thead className="bg-white/5 text-white/40 text-xs uppercase tracking-wider">
+                      <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
                         <tr>
                           <th className="text-left px-6 py-3">Seat</th>
                           <th className="text-left px-6 py-3">PC</th>
@@ -796,20 +796,20 @@ export default function ExamCandidates() {
                       </thead>
                       <tbody>
                         {sortAssignments(assignments).map((assignment) => (
-                          <tr key={assignment.studentId} className="border-t border-white/5">
-                            <td className="px-6 py-3 text-white font-bold">{assignment.seatNo}</td>
+                          <tr key={assignment.studentId} className="border-t border-slate-200">
+                            <td className="px-6 py-3 text-slate-900 font-bold">{assignment.seatNo}</td>
                             <td className="px-6 py-3">
-                              <p className="text-white/80">{assignment.deviceName || assignment.deviceId}</p>
+                              <p className="text-slate-700">{assignment.deviceName || assignment.deviceId}</p>
                               {assignment.deviceName && assignment.deviceName !== assignment.deviceId && (
-                                <p className="text-white/30 text-xs font-mono">{assignment.deviceId}</p>
+                                <p className="text-slate-500 text-xs font-mono">{assignment.deviceId}</p>
                               )}
                             </td>
                             <td className="px-6 py-3">
                               <div className="flex items-center gap-3">
                                 <StudentAvatar name={assignment.name} photoUrl={assignment.photoUrl} />
                                 <div>
-                                  <p className="text-white font-medium">{assignment.name}</p>
-                                  <p className="text-white/40 text-xs">
+                                  <p className="text-slate-900 font-medium">{assignment.name}</p>
+                                  <p className="text-slate-600 text-xs">
                                     {assignment.rollNo}
                                     {assignment.sessionStatus ? ` · ${assignment.sessionStatus}` : ''}
                                   </p>
@@ -818,11 +818,11 @@ export default function ExamCandidates() {
                             </td>
                             <td className="px-6 py-3">
                               {assignment.identityApproved ? (
-                                <span className="inline-flex items-center gap-1.5 text-emerald-400 text-xs bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1">
+                                <span className="inline-flex items-center gap-1.5 text-emerald-700 text-xs bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1">
                                   <BadgeCheck size={12} /> Approved
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1.5 text-amber-300 text-xs bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-1">
+                                <span className="inline-flex items-center gap-1.5 text-amber-700 text-xs bg-amber-500/10 border border-amber-500/30 rounded-full px-2.5 py-1">
                                   Waiting for invigilator
                                 </span>
                               )}
@@ -832,7 +832,7 @@ export default function ExamCandidates() {
                                 <button
                                   onClick={() => approveIdentity(assignment)}
                                   disabled={approvingId === assignment.studentId || approvingAll}
-                                  className="text-emerald-300 hover:text-emerald-200 text-xs font-medium inline-flex items-center gap-1 disabled:opacity-40 whitespace-nowrap"
+                                  className="text-emerald-700 hover:text-emerald-700 text-xs font-medium inline-flex items-center gap-1 disabled:opacity-40 whitespace-nowrap"
                                 >
                                   <BadgeCheck size={13} />
                                   {approvingId === assignment.studentId ? 'Approving…' : 'Approve identity'}
@@ -849,10 +849,10 @@ export default function ExamCandidates() {
             </div>
 
             <div className="card p-0 overflow-hidden">
-              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+              <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
                 <div>
-                  <h2 className="font-semibold text-white">Assigned candidates</h2>
-                  <p className="text-white/40 text-xs mt-1">
+                  <h2 className="font-semibold text-slate-900">Assigned candidates</h2>
+                  <p className="text-slate-600 text-xs mt-1">
                     Only assigned active students can start this examination. Assigned teacher:{' '}
                     {data.assignedTeacher ? `${data.assignedTeacher.name} (${data.assignedTeacher.rollNo})` : 'none'}
                   </p>
@@ -860,11 +860,11 @@ export default function ExamCandidates() {
               </div>
 
               {data.assigned.length === 0 ? (
-                <p className="text-white/30 text-sm py-10 text-center">No candidates assigned yet.</p>
+                <p className="text-slate-500 text-sm py-10 text-center">No candidates assigned yet.</p>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="table-wrap">
                   <table className="w-full text-sm">
-                    <thead className="bg-white/5 text-white/40 text-xs uppercase tracking-wider">
+                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
                       <tr>
                         <th className="text-left px-6 py-3">Candidate</th>
                         <th className="text-left px-6 py-3">System</th>
@@ -876,25 +876,25 @@ export default function ExamCandidates() {
                     </thead>
                     <tbody>
                       {data.assigned.map((candidate) => (
-                        <tr key={candidate.assignmentId} className="border-t border-white/5">
+                        <tr key={candidate.assignmentId} className="border-t border-slate-200">
                           <td className="px-6 py-3">
-                            <p className="text-white font-medium">{candidate.name}</p>
-                            <p className="text-white/40 text-xs">
+                            <p className="text-slate-900 font-medium">{candidate.name}</p>
+                            <p className="text-slate-600 text-xs">
                               {candidate.rollNo}
                               {candidate.department ? ` · ${candidate.department}` : ''}
                             </p>
                           </td>
-                          <td className="px-6 py-3 text-white/60">{candidate.systemNo || '—'}</td>
-                          <td className="px-6 py-3 text-white/60 capitalize">{candidate.status}</td>
-                          <td className="px-6 py-3 text-white/50 text-xs capitalize">
+                          <td className="px-6 py-3 text-slate-700">{candidate.systemNo || '—'}</td>
+                          <td className="px-6 py-3 text-slate-700 capitalize">{candidate.status}</td>
+                          <td className="px-6 py-3 text-slate-600 text-xs capitalize">
                             {candidate.sessionStatus ?? 'Not started'}
                           </td>
-                          <td className="px-6 py-3 text-white/40 text-xs">{candidate.assignedAt}</td>
+                          <td className="px-6 py-3 text-slate-600 text-xs">{candidate.assignedAt}</td>
                           <td className="px-6 py-3 text-right">
                             <button
                               onClick={() => removeCandidate(candidate)}
                               disabled={removingId === candidate.studentId}
-                              className="text-red-300 hover:text-red-200 text-xs inline-flex items-center gap-1 disabled:opacity-40"
+                              className="text-red-700 hover:text-red-700 text-xs inline-flex items-center gap-1 disabled:opacity-40"
                             >
                               <UserMinus size={13} />
                               {removingId === candidate.studentId ? 'Removing...' : 'Remove'}
@@ -910,8 +910,8 @@ export default function ExamCandidates() {
 
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
               <div className="xl:col-span-2 card p-0 overflow-hidden">
-                <div className="px-6 py-4 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <h2 className="font-semibold text-white">Available students</h2>
+                <div className="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <h2 className="font-semibold text-slate-900">Available students</h2>
                   <div className="flex items-center gap-2">
                     <input
                       className="input py-2 text-sm"
@@ -926,7 +926,7 @@ export default function ExamCandidates() {
                 </div>
 
                 {available.length === 0 ? (
-                  <p className="text-white/30 text-sm py-10 text-center">
+                  <p className="text-slate-500 text-sm py-10 text-center">
                     {data.available.length === 0
                       ? 'Every active student is already assigned.'
                       : 'No students match this search.'}
@@ -936,7 +936,7 @@ export default function ExamCandidates() {
                     {available.map((candidate) => (
                       <label
                         key={candidate.id}
-                        className="flex items-center gap-3 px-6 py-3 border-b border-white/5 last:border-0 cursor-pointer hover:bg-white/5"
+                        className="flex items-center gap-3 px-6 py-3 border-b border-slate-200 last:border-0 cursor-pointer hover:bg-slate-50"
                       >
                         <input
                           type="checkbox"
@@ -944,13 +944,13 @@ export default function ExamCandidates() {
                           onChange={() => toggle(candidate.id)}
                         />
                         <span className="flex-1">
-                          <span className="block text-white text-sm">{candidate.name}</span>
-                          <span className="block text-white/40 text-xs">
+                          <span className="block text-slate-900 text-sm">{candidate.name}</span>
+                          <span className="block text-slate-600 text-xs">
                             {candidate.rollNo}
                             {candidate.department ? ` · ${candidate.department}` : ''}
                           </span>
                         </span>
-                        <span className="text-white/40 text-xs">System {candidate.systemNo || '—'}</span>
+                        <span className="text-slate-600 text-xs">System {candidate.systemNo || '—'}</span>
                       </label>
                     ))}
                   </div>
@@ -958,10 +958,10 @@ export default function ExamCandidates() {
               </div>
 
               <div className="card h-fit">
-                <h2 className="font-semibold text-white flex items-center gap-2">
-                  <UserPlus size={16} className="text-indigo-400" /> Assign candidates
+                <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                  <UserPlus size={16} className="text-brand-700" /> Assign candidates
                 </h2>
-                <p className="text-white/40 text-xs mt-2">
+                <p className="text-slate-600 text-xs mt-2">
                   {selected.size} selected. Only active student accounts can be assigned.
                 </p>
                 <div className="flex gap-2 mt-4">
@@ -981,9 +981,9 @@ export default function ExamCandidates() {
                     Clear
                   </button>
                 </div>
-                <div className="border-t border-white/10 mt-4 pt-4">
-                  <p className="font-semibold text-white text-sm">Assign a whole department</p>
-                  <p className="text-white/40 text-xs mt-1">
+                <div className="border-t border-slate-200 mt-4 pt-4">
+                  <p className="font-semibold text-slate-900 text-sm">Assign a whole department</p>
+                  <p className="text-slate-600 text-xs mt-1">
                     Adds every active, unassigned student in that department in one audited action.
                   </p>
                   <select
@@ -1007,7 +1007,7 @@ export default function ExamCandidates() {
                   </button>
                 </div>
 
-                <p className="text-white/30 text-xs mt-4">
+                <p className="text-slate-500 text-xs mt-4">
                   Removing an assignment refuses any further start or resume for that student. An examination already
                   open in the browser keeps its session until submission or the deadline. Every assignment change is
                   written to the audit log.

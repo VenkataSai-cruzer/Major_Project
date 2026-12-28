@@ -326,13 +326,13 @@ export default function StudentWaiting() {
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login');
+    navigate('/');
   };
 
   return (
     <div className="exam-shell flex items-center justify-center p-4">
       <ConnectionBanner />
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-96 h-96 bg-indigo-600/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-96 h-96 bg-brand-600/5 rounded-full blur-3xl pointer-events-none" />
 
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
@@ -350,7 +350,7 @@ export default function StudentWaiting() {
           <ShieldCheck className="w-8 h-8 text-brand-700" />
         </div>
 
-        <h1 className="text-2xl font-bold mb-2">PROCTIFY</h1>
+        <h1 className="text-2xl font-bold mb-2">SecureAssess</h1>
         <p className="text-slate-500 text-sm mb-8">Exam Portal</p>
 
         {/* Student Info */}
@@ -461,7 +461,7 @@ export default function StudentWaiting() {
             </motion.div>
             <h2 className="text-xl font-semibold mb-2">Waiting for Exam{dots}</h2>
             <p className="text-slate-500 text-sm">Your teacher will start the exam shortly.</p>
-            <p className="text-slate-400 text-xs mt-2">Stay on this tab. Switching will be detected.</p>
+            <p className="text-slate-500 text-xs mt-2">Stay on this tab. Switching will be detected.</p>
           </div>
         ) : (
           <motion.div
@@ -476,7 +476,7 @@ export default function StudentWaiting() {
           </motion.div>
         )}
 
-        <button onClick={handleLogout} className="mt-8 text-slate-400 hover:text-slate-500 text-xs flex items-center gap-1.5 mx-auto transition-colors">
+        <button onClick={handleLogout} className="mt-8 text-slate-500 hover:text-slate-500 text-xs flex items-center gap-1.5 mx-auto transition-colors">
           <LogOut size={12} /> Logout
         </button>
       </motion.div>

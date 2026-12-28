@@ -39,7 +39,7 @@ const VIOLATION_ICONS: Record<string, string> = {
 export default function ViolationFeed({ violations }: { violations: ViolationLog[] }) {
   if (violations.length === 0) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center text-white/20 p-6 gap-3">
+      <div className="flex-1 flex flex-col items-center justify-center text-slate-500 p-6 gap-3">
         <Shield className="w-10 h-10 opacity-30" />
         <p className="text-sm">No violations detected</p>
         <p className="text-xs text-center">All students are following exam rules</p>
@@ -62,22 +62,22 @@ export default function ViolationFeed({ violations }: { violations: ViolationLog
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2">
                   <span className="text-base leading-none mt-0.5">
-                    {VIOLATION_ICONS[v.violationType] || '⚠️'}
+                    {VIOLATION_ICONS[v.violationType] || '•'}
                   </span>
                   <div>
-                    <p className="font-semibold text-white text-xs">
+                    <p className="font-semibold text-slate-900 text-xs">
                       Sys {v.systemNo} — {v.studentName}
                     </p>
-                    <p className="text-red-300/80 text-xs mt-0.5">
+                    <p className="text-red-700/80 text-xs mt-0.5">
                       {v.violationType.replace(/_/g, ' ')}
                       {typeof v.newViolationCount === 'number' ? ` · warning ${v.newViolationCount}` : ''}
                       {v.details ? ` · ${v.details}` : ''}
                     </p>
                   </div>
                 </div>
-                <AlertTriangle size={12} className="text-red-400 flex-shrink-0 mt-0.5" />
+                <AlertTriangle size={12} className="text-red-700 flex-shrink-0 mt-0.5" />
               </div>
-              <p className="text-white/30 text-xs mt-1.5">
+              <p className="text-slate-500 text-xs mt-1.5">
                 {formatDistanceToNow(new Date(v.timestamp), { addSuffix: true })}
               </p>
             </div>

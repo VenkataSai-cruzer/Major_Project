@@ -34,7 +34,6 @@ const PUBLIC_PATHS = [
   '/admin/login',
   '/teacher/login',
   '/staff/login',
-  '/student/login',
   '/register',
   '/account/activate',
   '/account/reset',
@@ -47,8 +46,8 @@ function loginPathForCurrentPortal(): string {
   const path = window.location.pathname;
   if (path.startsWith('/admin')) return '/admin/login';
   if (path.startsWith('/teacher') || path.startsWith('/staff') || path.startsWith('/projector')) return '/teacher/login';
-  if (path.startsWith('/student')) return '/student/login';
-  return '/login';
+  if (path.startsWith('/student')) return '/';
+  return '/';
 }
 
 function redirectToLogin(): void {

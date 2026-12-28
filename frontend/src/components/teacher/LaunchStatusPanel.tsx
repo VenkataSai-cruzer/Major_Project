@@ -20,10 +20,10 @@ export default function LaunchStatusPanel({ status, loading, error, onRetryLaunc
   return (
     <div className="card" aria-label="Launch status">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 font-semibold text-white">
-          <Rocket size={16} className="text-indigo-400" /> Exam launch
+        <h3 className="flex items-center gap-2 font-semibold text-slate-900">
+          <Rocket size={16} className="text-brand-700" /> Exam launch
           {status && (
-            <span className="text-sm font-normal text-white/60">
+            <span className="text-sm font-normal text-slate-700">
               {status.launchedCount}/{status.total} launched
             </span>
           )}
@@ -41,13 +41,13 @@ export default function LaunchStatusPanel({ status, loading, error, onRetryLaunc
       </div>
 
       {error && (
-        <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-200">
+        <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-700">
           Could not load launch status: {error}
         </p>
       )}
 
       {status?.lockMode === 'seb' && (
-        <p className="mb-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 px-4 py-2 text-sm text-indigo-100">
+        <p className="mb-3 rounded-xl border border-brand-500/30 bg-brand-500/5 px-4 py-2 text-sm text-brand-700">
           Strong lock: Safe Exam Browser required
           {status.sebFallbackAllowed ? ' (browser fallback allowed by teacher)' : ''}.{' '}
           {status.sebReadyCount ?? 0} PC(s) SEB ready, {status.sebMissingCount ?? 0} missing SEB.
@@ -57,8 +57,8 @@ export default function LaunchStatusPanel({ status, loading, error, onRetryLaunc
       )}
 
       {status && !status.launched && (
-        <p className="text-sm text-white/60">
-          Not launched yet. Press <strong className="text-white">Launch exam</strong> to open the exam
+        <p className="text-sm text-slate-700">
+          Not launched yet. Press <strong className="text-slate-900">Launch exam</strong> to open the exam
           room full-window on every student PC. Students see their identity and exam details; the
           Start button appears only after you press Start.
         </p>
@@ -67,18 +67,18 @@ export default function LaunchStatusPanel({ status, loading, error, onRetryLaunc
       {status?.launched && (
         <>
           <div className="mb-3 flex flex-wrap gap-2 text-xs">
-            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-semibold text-emerald-300">
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-semibold text-emerald-700">
               {status.launchedCount} launched
             </span>
-            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-semibold text-amber-300">
+            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-semibold text-amber-700">
               {status.waitingCount} waiting page open
             </span>
-            <span className="rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1 font-semibold text-red-300">
+            <span className="rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1 font-semibold text-red-700">
               {status.offlineCount} not open / offline
             </span>
           </div>
           {status.offlineCount > 0 && (
-            <p className="mb-3 flex items-start gap-2 text-sm text-amber-200">
+            <p className="mb-3 flex items-start gap-2 text-sm text-amber-800">
               <MonitorX size={16} className="mt-0.5 shrink-0" />
               {status.offlineCount} PC(s) are not launched yet. PCs with the Lab Agent online open
               automatically; for the rest, ask those students to open the Exam page, then press Retry launch.
@@ -87,7 +87,7 @@ export default function LaunchStatusPanel({ status, loading, error, onRetryLaunc
           <div className="max-h-64 overflow-y-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="text-xs uppercase tracking-wide text-white/40">
+                <tr className="text-xs uppercase tracking-wide text-slate-600">
                   <th className="py-1.5 pr-3">Seat / PC</th>
                   <th className="py-1.5 pr-3">Student</th>
                   <th className="py-1.5">Status</th>
@@ -95,33 +95,33 @@ export default function LaunchStatusPanel({ status, loading, error, onRetryLaunc
               </thead>
               <tbody>
                 {status.rows.map((row) => (
-                  <tr key={row.studentId} className="border-t border-white/5 text-white/80">
+                  <tr key={row.studentId} className="border-t border-slate-200 text-slate-700">
                     <td className="py-1.5 pr-3">
                       {row.seatNo !== null ? `Seat ${row.seatNo} · ` : ''}
                       {row.deviceName || row.deviceId || '—'}
                     </td>
                     <td className="py-1.5 pr-3">
-                      {row.studentName} <span className="text-white/40">({row.rollNo})</span>
+                      {row.studentName} <span className="text-slate-600">({row.rollNo})</span>
                     </td>
                     <td className="py-1.5">
                       <span
                         className={
                           row.status === 'launched'
-                            ? 'font-semibold text-emerald-300'
+                            ? 'font-semibold text-emerald-700'
                             : row.status === 'waiting_page_open'
-                              ? 'font-semibold text-amber-300'
-                              : 'font-semibold text-red-300'
+                              ? 'font-semibold text-amber-700'
+                              : 'font-semibold text-red-700'
                         }
                       >
                         {row.status === 'launched' && <MonitorCheck size={13} className="mr-1 inline" />}
                         {launchRowLabel(row.status)}
                         {row.status === 'launched' && !row.fullscreen ? ' (not full-window)' : ''}
                       </span>
-                      <span className="block text-xs text-white/40">{agentRowLabel(row)}</span>
+                      <span className="block text-xs text-slate-600">{agentRowLabel(row)}</span>
                       {status.lockMode === 'seb' && (
                         <span
                           className={`block text-xs ${
-                            row.sebInstalled ? 'text-emerald-300/80' : 'font-semibold text-red-300'
+                            row.sebInstalled ? 'text-emerald-700/80' : 'font-semibold text-red-700'
                           }`}
                         >
                           {sebRowLabel(row)}

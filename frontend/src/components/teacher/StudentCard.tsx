@@ -32,8 +32,8 @@ const STATUS_COLORS: Record<string, string> = {
   active: 'border-emerald-500/40 bg-emerald-500/5',
   under_review: 'border-amber-500/40 bg-amber-500/5',
   disqualified: 'border-red-500/40 bg-red-500/5',
-  submitted: 'border-indigo-500/40 bg-indigo-500/5',
-  pending: 'border-white/10',
+  submitted: 'border-brand-500/40 bg-brand-500/5',
+  pending: 'border-slate-200',
 };
 
 export default function StudentCard({
@@ -45,14 +45,14 @@ export default function StudentCard({
   disabled = false,
 }: Props) {
   const violationColor =
-    student.violationCount === 0 ? 'text-emerald-400' :
-    student.violationCount <= 2 ? 'text-amber-400' : 'text-red-400';
+    student.violationCount === 0 ? 'text-emerald-700' :
+    student.violationCount <= 2 ? 'text-amber-700' : 'text-red-700';
 
   const violationBg =
     student.violationCount === 0 ? 'bg-emerald-500/10 border-emerald-500/30' :
     student.violationCount <= 2 ? 'bg-amber-500/10 border-amber-500/30' : 'bg-red-500/10 border-red-500/30';
 
-  const statusBorder = STATUS_COLORS[student.status] || 'border-white/10';
+  const statusBorder = STATUS_COLORS[student.status] || 'border-slate-200';
 
   return (
     <motion.div
@@ -71,12 +71,12 @@ export default function StudentCard({
 
       {/* Header */}
       <div className="flex items-start gap-3 mb-4">
-        <div className="w-10 h-10 rounded-xl bg-indigo-600/20 flex items-center justify-center flex-shrink-0">
-          <Monitor size={18} className="text-indigo-400" />
+        <div className="w-10 h-10 rounded-xl bg-brand-600/20 flex items-center justify-center flex-shrink-0">
+          <Monitor size={18} className="text-brand-700" />
         </div>
         <div className="min-w-0">
-          <p className="font-bold text-white text-sm truncate">{student.name}</p>
-          <p className="text-white/40 text-xs">{student.rollNo} · Sys {student.systemNo}</p>
+          <p className="font-bold text-slate-900 text-sm truncate">{student.name}</p>
+          <p className="text-slate-600 text-xs">{student.rollNo} · Sys {student.systemNo}</p>
         </div>
       </div>
 
@@ -87,13 +87,13 @@ export default function StudentCard({
 
       {/* Score + Questions */}
       <div className="grid grid-cols-2 gap-2 mb-3">
-        <div className="bg-white/5 rounded-lg p-2 text-center">
-          <p className="text-white font-bold text-lg">{student.score}</p>
-          <p className="text-white/40 text-xs">Score</p>
+        <div className="bg-slate-50 rounded-lg p-2 text-center">
+          <p className="text-slate-900 font-bold text-lg">{student.score}</p>
+          <p className="text-slate-600 text-xs">Score</p>
         </div>
-        <div className="bg-white/5 rounded-lg p-2 text-center">
-          <p className="text-white font-bold text-lg">{student.questionsAnswered}</p>
-          <p className="text-white/40 text-xs">Answered</p>
+        <div className="bg-slate-50 rounded-lg p-2 text-center">
+          <p className="text-slate-900 font-bold text-lg">{student.questionsAnswered}</p>
+          <p className="text-slate-600 text-xs">Answered</p>
         </div>
       </div>
 
@@ -101,7 +101,7 @@ export default function StudentCard({
       <div className={clsx('flex items-center justify-between rounded-lg border px-3 py-2 mb-3', violationBg)}>
         <div className="flex items-center gap-1.5">
           {student.violationCount === 0 ? (
-            <CheckCircle size={13} className="text-emerald-400" />
+            <CheckCircle size={13} className="text-emerald-700" />
           ) : (
             <AlertTriangle size={13} className={violationColor} />
           )}
@@ -110,18 +110,18 @@ export default function StudentCard({
           </span>
         </div>
         {student.status === 'under_review' && (
-          <span className="text-amber-400 text-xs font-bold">REVIEW</span>
+          <span className="text-amber-700 text-xs font-bold">REVIEW</span>
         )}
       </div>
 
       {/* Status + Force Submit */}
       <div className="flex items-center justify-between">
         <span className={clsx('text-xs px-2 py-0.5 rounded-full font-medium capitalize', {
-          'text-emerald-400 bg-emerald-500/10': student.status === 'active',
-          'text-amber-400 bg-amber-500/10': student.status === 'under_review',
-          'text-red-400 bg-red-500/10': student.status === 'disqualified',
-          'text-indigo-400 bg-indigo-500/10': student.status === 'submitted',
-          'text-white/40 bg-white/5': student.status === 'pending',
+          'text-emerald-700 bg-emerald-500/10': student.status === 'active',
+          'text-amber-700 bg-amber-500/10': student.status === 'under_review',
+          'text-red-700 bg-red-500/10': student.status === 'disqualified',
+          'text-brand-700 bg-brand-500/10': student.status === 'submitted',
+          'text-slate-600 bg-slate-50': student.status === 'pending',
         })}>
           {student.status}
         </span>
@@ -129,7 +129,7 @@ export default function StudentCard({
           <button
             onClick={(e) => { e.stopPropagation(); onRelease(); }}
             disabled={disabled}
-            className="flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 transition-colors disabled:opacity-40"
+            className="flex items-center gap-1 text-xs text-amber-700 hover:text-amber-700 transition-colors disabled:opacity-40"
             title="Release under-review session"
           >
             Release
@@ -139,7 +139,7 @@ export default function StudentCard({
           <button
             onClick={(e) => { e.stopPropagation(); onForceSubmit(); }}
             disabled={disabled}
-            className="flex items-center gap-1 text-xs text-white/40 hover:text-red-400 transition-colors disabled:opacity-40"
+            className="flex items-center gap-1 text-xs text-slate-600 hover:text-red-700 transition-colors disabled:opacity-40"
             title="Force Submit"
           >
             <Send size={12} /> Submit
@@ -153,7 +153,7 @@ export default function StudentCard({
         <button
           onClick={(e) => { e.stopPropagation(); onApproveTransfer(); }}
           disabled={disabled || transferPending}
-          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-medium text-indigo-300 transition-colors hover:bg-indigo-500/20 hover:text-indigo-200 disabled:cursor-not-allowed disabled:opacity-40"
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-brand-500/30 bg-brand-500/10 px-3 py-2 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-500/20 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
           title="Allow this student to resume on a different lab computer"
         >
           <ArrowRightLeft size={13} />

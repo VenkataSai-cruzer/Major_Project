@@ -23,6 +23,7 @@ import adminRoutes from './routes/admin';
 import uploadRoutes from './routes/upload';
 import certificateRoutes from './routes/certificate';
 import deviceEnrollRoutes from './routes/deviceEnroll';
+import lobbyRoutes from './routes/lobby';
 import agentRoutes from './routes/agent';
 import backupRoutes, { backupStatusRouter } from './routes/backup';
 import infrastructureRoutes from './infrastructure/router';
@@ -106,6 +107,7 @@ export function createApp(): express.Express {
   app.use('/api/certificate', certificateRoutes);
   // Phase 3 lab-PC enrollment (public one-time code) + device status.
   app.use('/api', deviceEnrollRoutes);
+  app.use('/api/lobby', lobbyRoutes);
   // SecureAssess Lab Agent: enroll/heartbeat/commands/update + browser handoff.
   app.use('/api', agentRoutes);
   // Admin-only infrastructure plane. Authentication and role checks are applied

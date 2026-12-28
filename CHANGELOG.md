@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — feat/ui-ux-polish
+
+### Changed
+- **No student login/password, no portal chooser**: student address opens
+  the lobby — enrolled PC + seat assignment show the student's and exam
+  details automatically, Start OFF ("Waiting for teacher to start") until
+  teacher Start + invigilator identity approval (`GET/POST /api/lobby`,
+  device credential required; other/no device gets nothing). Teacher/admin
+  sign-ins unchanged at their own addresses. Light institutional theme
+  (white cards, navy top bar) across student/teacher/admin.
+- Interface name is SecureAssess everywhere; removed gradient-blob AI look,
+  emoji and AI copy; flat institutional surfaces, solid buttons.
+- 180ms page transitions with scroll reset in student/teacher/admin apps.
+- Scroll fixes: no sideways page scroll, sticky-header table wraps,
+  modals scroll on short screens, exam question area scrolls, responsive
+  teacher grids/header. See docs/UI-UX-POLISH.md for the pending list.
+
 ## Unreleased — feat/strong-lock-phase5
 
 ### Added

@@ -29,13 +29,13 @@ export default class ErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     if (!this.state.hasError) return this.props.children;
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-navy-950">
+      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-100">
         <div className="max-w-md w-full card border-red-500/30 bg-red-500/5 text-center" role="alert">
           <div className="w-14 h-14 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center mx-auto mb-4">
-            <AlertTriangle size={26} className="text-red-400" />
+            <AlertTriangle size={26} className="text-red-700" />
           </div>
-          <h1 className="text-xl font-bold text-white">Something went wrong</h1>
-          <p className="text-white/60 text-sm mt-2 leading-relaxed">
+          <h1 className="text-xl font-bold text-slate-900">Something went wrong</h1>
+          <p className="text-slate-700 text-sm mt-2 leading-relaxed">
             This page hit an unexpected error. Your examination answers and account are stored on
             the server, so reloading is safe and will not lose saved work.
           </p>

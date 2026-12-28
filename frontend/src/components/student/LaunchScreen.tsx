@@ -25,7 +25,7 @@ export default function LaunchScreen({ state, fullscreen, starting, onEnterFulls
       <div className="mx-auto my-6 w-full max-w-2xl rounded-3xl bg-white p-6 shadow-xl sm:p-8">
         <div className="flex items-center justify-center gap-2 text-brand-700">
           <ShieldCheck size={20} />
-          <p className="text-xs font-bold uppercase tracking-[0.2em]">PROCTIFY · Exam room</p>
+          <p className="text-xs font-bold uppercase tracking-[0.2em]">SecureAssess · Exam room</p>
         </div>
 
         <div className="mt-6 flex flex-col items-center text-center">

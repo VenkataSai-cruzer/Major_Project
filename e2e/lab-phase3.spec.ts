@@ -25,7 +25,7 @@ test('lab enrollment + registry + seating + identity approval + start', async ({
   teacher.on('dialog', (d) => d.accept());
   admin.on('dialog', (d) => d.accept());
 
-  await login(admin, '/admin/login', 'Admin ID or email', 'ADM001', 'Cedar!Quilt2027', 'Sign in to Admin Portal');
+  await login(admin, '/admin/login', 'Admin ID or email', 'ADM001', 'Cedar!Quilt2027', 'Sign In');
   await expect(admin.getByRole('button', { name: /Infrastructure/ })).toBeVisible();
 
   // Registry import once (API), teacher + exam (API setup).
@@ -88,6 +88,7 @@ test('lab enrollment + registry + seating + identity approval + start', async ({
   // Teacher UI: assign seats (roll mode) + approve identity.
   await teacher.goto(`/teacher/exam/${examId}/candidates`);
   await expect(teacher.getByText(/seating/i).first()).toBeVisible();
+  await teacher.locator('#seating-lab-room').fill('E2E Lab');
   await teacher.getByRole('button', { name: /Assign seats|Re-assign seats/ }).click();
   await expect(teacher.getByText('LABS001').first()).toBeVisible();
   await teacher.getByRole('button', { name: /Approve identity/ }).first().click();
@@ -97,17 +98,7 @@ test('lab enrollment + registry + seating + identity approval + start', async ({
   const activate = await teacherCtx.request.patch(`/api/exam/${examId}/status`, { data: { status: 'active' } });
   expect(activate.ok(), await activate.text()).toBeTruthy();
 
-  await login(student, '/student/login', 'Roll number', 'LABS001', tempPassword, 'Enter student portal');
-  // Temp password forces change; complete it if shown.
-  const newPw = student.locator('input[type="password"]');
-  if (await student.getByText(/change.*password/i).first().isVisible().catch(() => false)) {
-    const count = await newPw.count();
-    if (count >= 3) {
-      await newPw.nth(0).fill(tempPassword);
-      await newPw.nth(1).fill('Mango!Quilt2027');
-      await newPw.nth(2).fill('Mango!Quilt2027');
-      await student.getByRole('button', { name: /Update Password|Change Password/ }).click();
-    }
-  }
+  await student.goto('/');
   await expect(student.getByText(/Lab Student|LABS001|E2E Lab Exam/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(student.getByPlaceholder(/password/i)).toHaveCount(0);
 });

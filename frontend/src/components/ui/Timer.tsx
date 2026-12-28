@@ -39,14 +39,14 @@ export default function Timer({ seconds, onExpire, className, tone = 'dark' }: T
             ? 'border-red-200 bg-red-50 text-red-700 animate-pulse'
             : isUrgent
               ? 'border-amber-200 bg-amber-50 text-amber-700'
-              : 'border-white/25 bg-white/10 text-white'
+              : 'border-slate-200 bg-slate-100 text-slate-900'
         )
       : clsx(
           isCritical
-            ? 'text-red-400 border-red-500/50 bg-red-500/10 animate-pulse'
+            ? 'text-red-700 border-red-500/50 bg-red-500/10 animate-pulse'
             : isUrgent
-              ? 'text-amber-400 border-amber-500/50 bg-amber-500/10'
-              : 'text-indigo-300 border-indigo-500/30 bg-indigo-500/10'
+              ? 'text-amber-700 border-amber-500/50 bg-amber-500/10'
+              : 'text-brand-700 border-brand-500/30 bg-brand-500/10'
         );
 
   return (

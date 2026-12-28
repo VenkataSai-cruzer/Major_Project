@@ -20,10 +20,11 @@ async function login(page: Page, path: string, idPlaceholder: string, id: string
   await page.getByRole('button', { name: button }).click();
 }
 
-test('wrong login shows a clear error, never silent', async ({ page }) => {
-  await login(page, '/student/login', 'Roll number', 'NOPE99', 'Wrong!Pass2027', 'Enter student portal');
-  await expect(page.getByText(/invalid|incorrect|not found|failed/i).first()).toBeVisible();
-  await expect(page).toHaveURL(/student\/login/);
+test('student lobby: no login, unenrolled PC shows clear invigilator message', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText(/call the invigilator/i).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByPlaceholder(/password/i)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test('full exam flow end to end', async ({ browser }) => {
@@ -36,7 +37,7 @@ test('full exam flow end to end', async ({ browser }) => {
   teacher.on('dialog', (d) => d.accept());
 
   // ── Admin login + create teacher ──────────────────────────────────────
-  await login(admin, '/admin/login', 'Admin ID or email', 'ADM001', 'Cedar!Quilt2027', 'Sign in to Admin Portal');
+  await login(admin, '/admin/login', 'Admin ID or email', 'ADM001', 'Cedar!Quilt2027', 'Sign In');
   await expect(admin.getByRole('button', { name: /New Account/ })).toBeVisible();
   await admin.getByRole('button', { name: /New Account/ }).click();
   await admin.locator('select').filter({ hasText: 'Teacher / Proctor' }).selectOption('teacher');
@@ -69,8 +70,16 @@ test('full exam flow end to end', async ({ browser }) => {
   await admin.getByRole('button', { name: 'Approve' }).click();
   await expect(admin.getByText(/approved/i).first()).toBeVisible();
 
+  // Enroll the student PC (lobby identity comes from device + seat).
+  const bulk = await adminCtx.request.post('/api/infrastructure/devices/bulk', {
+    data: { labRoom: 'Flow Lab', prefix: 'ZZZFLOW', count: 2 },
+  });
+  expect(bulk.ok(), await bulk.text()).toBeTruthy();
+  await student.goto((await bulk.json()).devices[0].enrollPath);
+  await expect(student.getByText(/enrolled/i).first()).toBeVisible();
+
   // ── Teacher login: temp password must be changed first ───────────────
-  await login(teacher, '/teacher/login', 'Staff ID or email', TEACHER.rollNo, TEACHER.temp, 'Sign in to Teacher Portal');
+  await login(teacher, '/teacher/login', 'Staff ID or email', TEACHER.rollNo, TEACHER.temp, 'Sign In');
   await expect(teacher.getByRole('heading', { name: 'Account Settings' })).toBeVisible();
   const pw = teacher.locator('form input[type="password"]');
   await pw.nth(0).fill(TEACHER.temp);
@@ -119,18 +128,28 @@ test('full exam flow end to end', async ({ browser }) => {
   await teacher.locator('label').filter({ hasText: 'Test Student' }).locator('input[type="checkbox"]').check();
   await teacher.getByRole('button', { name: /Assign 1/ }).click();
   await expect(teacher.getByText(/assigned/i).first()).toBeVisible();
+  // Seat assignment + invigilator identity approval (lobby identity).
+  await teacher.locator('#seating-lab-room').fill('Flow Lab');
+  await teacher.getByRole('button', { name: /Assign seats|Re-assign seats/ }).click();
+  await expect(teacher.getByText(STUDENT.rollNo).first()).toBeVisible();
+  await teacher.getByRole('button', { name: /Approve identity/ }).first().click();
+  await expect(teacher.getByText(/approved/i).first()).toBeVisible();
   await teacher.getByRole('button', { name: 'Dashboard', exact: true }).click();
 
-  // ── Student logs in and waits (timer must not start) ─────────────────
-  await login(student, '/student/login', 'Roll number', STUDENT.rollNo, STUDENT.password, 'Enter student portal');
-  await expect(student.getByText(/Waiting for Exam/)).toBeVisible();
-
-  // ── Teacher starts ────────────────────────────────────────────────────
+  // ── Student lobby: no login, details automatic, Start OFF ────────────
+  await student.goto('/');
   const select2 = teacher.locator('select').filter({ hasText: 'Select an exam' });
   await select2.selectOption(examValue!);
-  await teacher.getByRole('button', { name: 'Start Exam' }).click();
+  await teacher.getByRole('button', { name: /Launch exam/ }).click();
+  await expect(student.getByText('Test Student')).toBeVisible({ timeout: 20_000 });
+  await expect(student.getByText(/Waiting for teacher to start/)).toBeVisible();
+  await expect(student.getByRole('button', { name: /Waiting for teacher to start/ })).toBeDisabled();
 
-  // Student enters exam automatically
+  // ── Teacher starts -> student Start enables ───────────────────────────
+  await teacher.getByRole('button', { name: 'Start Exam' }).click();
+  const startBtn = student.getByRole('button', { name: /Start Exam/ });
+  await expect(startBtn).toBeEnabled({ timeout: 20_000 });
+  await startBtn.click();
   await expect(student).toHaveURL(/\/student\/exam\//, { timeout: 20_000 });
   await expect(student.getByText(/E2E easy question/)).toBeVisible();
 

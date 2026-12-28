@@ -147,12 +147,12 @@ export default function DeviceEnrollPage() {
               <h2 className="text-xl font-bold text-green-700">This computer is enrolled</h2>
               <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">{enrolled.name}</p>
               {enrolled.labRoom && <p className="mt-1 text-sm text-slate-500">{enrolled.labRoom}</p>}
-              <p className="mt-1 text-xs text-slate-400">{enrolled.deviceId}</p>
+              <p className="mt-1 text-xs text-slate-500">{enrolled.deviceId}</p>
               <p className="mt-4 text-sm leading-relaxed text-slate-500">
                 Setup is done for this PC. Students can now sign in here for their exam. Keep using
                 this same browser on this computer.
               </p>
-              <Link to="/student/login" className="exam-btn mt-6 block w-full text-center">
+              <Link to="/" className="exam-btn mt-6 block w-full text-center">
                 Go to student sign in
               </Link>
             </div>
@@ -192,7 +192,7 @@ export default function DeviceEnrollPage() {
                 <p className="mt-4 text-center text-xs text-slate-500">
                   This PC is still enrolled as{' '}
                   <span className="font-semibold text-slate-700">{existing.name}</span>.{' '}
-                  <Link to="/student/login" className="font-medium text-brand-700 hover:text-brand-800">
+                  <Link to="/" className="font-medium text-brand-700 hover:text-brand-800">
                     Go to student sign in
                   </Link>
                 </p>
@@ -219,7 +219,7 @@ export default function DeviceEnrollPage() {
                 Enrollment code for this PC
               </label>
               <div className="relative mt-1">
-                <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
                   id="enroll-code"
                   className="input-light pl-10 font-mono"
@@ -230,7 +230,7 @@ export default function DeviceEnrollPage() {
                   autoFocus={!code}
                 />
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-slate-400">
+              <p className="mt-2 text-xs leading-relaxed text-slate-500">
                 Normally you just open this PC’s enrollment link and this happens automatically. Use
                 this box only if the admin gave you the code by hand. Open each link only on its own PC.
               </p>
@@ -257,11 +257,11 @@ export default function DeviceEnrollPage() {
               <h2 className="text-lg font-bold text-slate-900">Already enrolled</h2>
               <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">{existing.name}</p>
               {existing.labRoom && <p className="mt-1 text-sm text-slate-500">{existing.labRoom}</p>}
-              <p className="mt-1 text-xs text-slate-400">{existing.deviceId}</p>
+              <p className="mt-1 text-xs text-slate-500">{existing.deviceId}</p>
               <p className="mt-4 text-sm leading-relaxed text-slate-500">
                 This computer is ready for exams. Nothing else to do here.
               </p>
-              <Link to="/student/login" className="exam-btn mt-6 block w-full text-center">
+              <Link to="/" className="exam-btn mt-6 block w-full text-center">
                 Go to student sign in
               </Link>
               <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4 text-xs">
@@ -273,7 +273,7 @@ export default function DeviceEnrollPage() {
                 </button>
                 <button
                   onClick={removeEnrollment}
-                  className="text-slate-400 transition-colors hover:text-red-600"
+                  className="text-slate-500 transition-colors hover:text-red-600"
                 >
                   Remove enrollment
                 </button>
@@ -282,7 +282,7 @@ export default function DeviceEnrollPage() {
           )}
         </motion.div>
 
-        <p className="mt-6 text-center text-xs text-slate-400">
+        <p className="mt-6 text-center text-xs text-slate-500">
           Laboratory computers only · One enrollment link per PC
         </p>
       </div>

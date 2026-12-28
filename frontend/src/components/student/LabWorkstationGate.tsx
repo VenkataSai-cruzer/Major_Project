@@ -44,19 +44,19 @@ export default function LabWorkstationGate({ children }: { children: ReactNode }
   if (supported) return <>{children}</>;
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 bg-navy-950">
+    <div className="min-h-screen flex items-center justify-center p-6 bg-slate-100">
       <div className="max-w-md w-full card border-red-500/30 bg-red-500/5 text-center">
         <div className="w-14 h-14 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center mx-auto mb-4">
-          <ShieldX size={26} className="text-red-400" />
+          <ShieldX size={26} className="text-red-700" />
         </div>
-        <h1 className="text-xl font-bold text-white">Laboratory computers only</h1>
-        <p className="text-white/60 text-sm mt-2 leading-relaxed">
+        <h1 className="text-xl font-bold text-slate-900">Laboratory computers only</h1>
+        <p className="text-slate-700 text-sm mt-2 leading-relaxed">
           This examination runs in a single window on an approved laboratory computer. Phones,
           tablets, personal laptops and remote connections are not permitted.
         </p>
-        <div className="mt-5 flex items-center justify-center gap-2 text-white/40 text-xs">
+        <div className="mt-5 flex items-center justify-center gap-2 text-slate-600 text-xs">
           <Monitor size={14} />
-          <span>Open the portal on the desktop provided at your assigned seat.</span>
+          <span>Use the computer at your assigned seat.</span>
         </div>
       </div>
     </div>

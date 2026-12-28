@@ -154,14 +154,14 @@ export default function BackupPanel() {
 
   if (loading && !status) {
     return (
-      <div className="card flex items-center gap-3 text-white/70">
+      <div className="card flex items-center gap-3 text-slate-700">
         <Loader2 className="animate-spin" size={18} /> Loading backup status…
       </div>
     );
   }
   if (loadError && !status) {
     return (
-      <div className="card text-red-300">
+      <div className="card text-red-700">
         <p className="flex items-center gap-2"><AlertTriangle size={16} /> {loadError}</p>
         <button onClick={() => void load()} className="btn-secondary mt-3">Retry</button>
       </div>
@@ -173,7 +173,7 @@ export default function BackupPanel() {
     <div className="space-y-4">
       <div className="card">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="flex items-center gap-2 text-white font-semibold">
+          <h3 className="flex items-center gap-2 text-slate-900 font-semibold">
             <DatabaseBackup size={18} /> Backup &amp; Recovery
           </h3>
           <div className="flex gap-2">
@@ -188,13 +188,13 @@ export default function BackupPanel() {
         </div>
 
         {status.healthy ? (
-          <p className="mt-3 flex items-center gap-2 text-emerald-300 text-sm">
+          <p className="mt-3 flex items-center gap-2 text-emerald-700 text-sm">
             <CheckCircle2 size={16} /> Last backup {formatAge(status.lastBackupAgeSeconds)}
             {status.lastBackupFile ? ` — ${status.lastBackupFile}` : ''}
             {status.activeExam ? ` · exam running, auto backup every ${status.intervalMinutes} min` : ''}
           </p>
         ) : (
-          <p className="mt-3 flex items-center gap-2 text-red-300 text-sm" role="alert">
+          <p className="mt-3 flex items-center gap-2 text-red-700 text-sm" role="alert">
             <AlertTriangle size={16} />
             {status.lastFailureError
               ? `Backup failing (${status.consecutiveFailures}×): ${status.lastFailureError}`
@@ -202,33 +202,33 @@ export default function BackupPanel() {
           </p>
         )}
         {status.sameDiskWarning && (
-          <p className="mt-2 flex items-center gap-2 text-amber-300 text-sm">
+          <p className="mt-2 flex items-center gap-2 text-amber-700 text-sm">
             <AlertTriangle size={16} />
             Backup folder is on the same disk as the database. If that disk dies, both are lost.
             Point it to a second disk / NAS / shared folder.
           </p>
         )}
         <dl className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-          <div><dt className="text-white/40">Last backup</dt><dd className="text-white">{formatAge(status.lastBackupAgeSeconds)}</dd></div>
-          <div><dt className="text-white/40">Size</dt><dd className="text-white">{formatSize(status.lastBackupSizeBytes)}</dd></div>
-          <div><dt className="text-white/40">Next auto backup</dt><dd className="text-white">{status.nextBackupAt ? new Date(status.nextBackupAt).toLocaleTimeString() : status.activeExam ? 'soon' : 'when exam runs'}</dd></div>
-          <div><dt className="text-white/40">Keep last</dt><dd className="text-white">{status.retention} backups</dd></div>
+          <div><dt className="text-slate-600">Last backup</dt><dd className="text-slate-900">{formatAge(status.lastBackupAgeSeconds)}</dd></div>
+          <div><dt className="text-slate-600">Size</dt><dd className="text-slate-900">{formatSize(status.lastBackupSizeBytes)}</dd></div>
+          <div><dt className="text-slate-600">Next auto backup</dt><dd className="text-slate-900">{status.nextBackupAt ? new Date(status.nextBackupAt).toLocaleTimeString() : status.activeExam ? 'soon' : 'when exam runs'}</dd></div>
+          <div><dt className="text-slate-600">Keep last</dt><dd className="text-slate-900">{status.retention} backups</dd></div>
         </dl>
       </div>
 
       <div className="card">
-        <h4 className="text-white font-medium mb-3">Settings</h4>
+        <h4 className="text-slate-900 font-medium mb-3">Settings</h4>
         <div className="grid md:grid-cols-3 gap-3">
-          <label className="text-sm text-white/60">
+          <label className="text-sm text-slate-700">
             Backup folder (second disk / NAS)
             <input value={dir} onChange={(e) => setDir(e.target.value)} className="input mt-1 w-full" />
           </label>
-          <label className="text-sm text-white/60">
+          <label className="text-sm text-slate-700">
             Auto backup every (minutes, 1–5)
             <input type="number" min={1} max={5} value={intervalMinutes}
               onChange={(e) => setIntervalMinutes(Number(e.target.value))} className="input mt-1 w-full" />
           </label>
-          <label className="text-sm text-white/60">
+          <label className="text-sm text-slate-700">
             Keep last (backups)
             <input type="number" min={5} max={1000} value={retention}
               onChange={(e) => setRetention(Number(e.target.value))} className="input mt-1 w-full" />
@@ -242,25 +242,25 @@ export default function BackupPanel() {
       </div>
 
       <div className="card">
-        <h4 className="flex items-center gap-2 text-white font-medium mb-3">
+        <h4 className="flex items-center gap-2 text-slate-900 font-medium mb-3">
           <History size={16} /> Backup History
         </h4>
         {history.length === 0 ? (
-          <p className="text-white/50 text-sm">No backups yet. Press Backup Now.</p>
+          <p className="text-slate-600 text-sm">No backups yet. Press Backup Now.</p>
         ) : (
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-white/40">
+              <tr className="text-left text-slate-600">
                 <th className="py-2">Time</th><th>Trigger</th><th>Status</th>
                 <th>Size</th><th>File</th><th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {history.map((row) => (
-                <tr key={row.id} className="border-t border-white/5 text-white/80">
+                <tr key={row.id} className="border-t border-slate-200 text-slate-700">
                   <td className="py-2">{new Date(row.createdAt).toLocaleString()}</td>
                   <td>{row.trigger}</td>
-                  <td className={row.status === 'success' ? 'text-emerald-300' : 'text-red-300'}>
+                  <td className={row.status === 'success' ? 'text-emerald-700' : 'text-red-700'}>
                     {row.status}{row.error ? ` — ${row.error}` : ''}{row.prunedAt ? ' (pruned)' : ''}
                   </td>
                   <td>{formatSize(row.sizeBytes)}</td>

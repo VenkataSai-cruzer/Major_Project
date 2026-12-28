@@ -12,7 +12,7 @@ test('admin backup now + status + history', async ({ browser }) => {
   await admin.goto('/admin/login');
   await admin.getByPlaceholder('Admin ID or email').fill('ADM001');
   await admin.getByPlaceholder('Password', { exact: true }).fill('Cedar!Quilt2027');
-  await admin.getByRole('button', { name: 'Sign in to Admin Portal' }).click();
+  await admin.getByRole('button', { name: 'Sign In' }).click();
   await expect(admin.getByRole('button', { name: /Backup & Recovery/ })).toBeVisible();
 
   await admin.getByRole('button', { name: /Backup & Recovery/ }).click();
