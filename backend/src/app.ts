@@ -122,7 +122,6 @@ export function createApp(): express.Express {
   app.get('/api/health', (_req, res) => {
     let dbOk = false;
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const database = require('./db/database').default;
       dbOk = !!database.prepare('SELECT 1 AS ok').get();
     } catch { dbOk = false; }

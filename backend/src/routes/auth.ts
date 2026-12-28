@@ -18,7 +18,7 @@ import {
 } from '../services/tokens';
 import { hashPassword, verifyPassword, validatePassword, passwordNeedsRehash } from '../services/passwords';
 import { logAudit, requestMeta } from '../services/audit';
-import { findUserByEmailOrRoll, isEmailTaken, isRollNoTaken, createUserRecord, findUserById, bumpTokenVersion } from '../services/accounts';
+import { findUserByEmailOrRoll, isEmailTaken, isRollNoTaken, createUserRecord, findUserById } from '../services/accounts';
 import { toSafeUser } from '../lib/types';
 import {
   DEVICE_CREDENTIAL_HEADER,
@@ -32,7 +32,7 @@ function isLocalhostIp(ip: string): boolean {
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
 }
 import type { UserRow } from '../lib/types';
-import { validateRegistration, parseSystemNo, normalizeRollNo } from '../utils/validation';
+import { validateRegistration, parseSystemNo } from '../utils/validation';
 
 const router = Router();
 

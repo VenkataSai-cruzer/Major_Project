@@ -1,7 +1,7 @@
 import './setup';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { v4 as uuid } from 'uuid';
+import { randomUUID as uuid } from 'node:crypto';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { isExamNetworkAllowed } from '../src/middleware/examNetwork';

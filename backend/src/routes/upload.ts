@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import { v4 as uuid } from 'uuid';
+import { randomUUID as uuid } from 'node:crypto';
 import db from '../db/database';
 import { authenticate, requireTeacher, AuthRequest } from '../middleware/auth';
 import { parsePdfAndGenerateQuestions } from '../services/questionGenerator';

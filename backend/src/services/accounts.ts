@@ -1,4 +1,4 @@
-import { v4 as uuid } from 'uuid';
+import { randomUUID as uuid } from 'node:crypto';
 import db from '../db/database';
 import { normalizeEmail, normalizeRollNo } from '../utils/validation';
 import { revokeAllSessions } from './tokens';

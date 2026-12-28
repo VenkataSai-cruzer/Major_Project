@@ -198,7 +198,6 @@ export default function StudentExam() {
     const multiMonitorCheck = setInterval(checkMultiMonitor, 10000);
 
     // ─── DevTools detection (window size method) ────────────────────────────
-    let devToolsCheck: ReturnType<typeof setInterval>;
     const THRESHOLD = 160;
     const checkDevTools = () => {
       const widthDiff = window.outerWidth - window.innerWidth;
@@ -207,7 +206,7 @@ export default function StudentExam() {
         sendViolation('DEVTOOLS_OPEN', 'Window size delta detected');
       }
     };
-    devToolsCheck = setInterval(checkDevTools, 3000);
+    const devToolsCheck = setInterval(checkDevTools, 3000);
 
     // ─── Multi-tab detection ────────────────────────────────────────────────
     const channelKey = `sa_exam_${sessionId}`;

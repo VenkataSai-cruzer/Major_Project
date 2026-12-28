@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { io as ioClient, Socket } from 'socket.io-client';
-import { v4 as uuid } from 'uuid';
+import { randomUUID as uuid } from 'node:crypto';
 import { createServer } from '../src/app';
 import { SOCKET_EVENTS } from '../src/lib/socketEvents';
 import { cookieHeader, db, loginAgent, seedExam, seedQuestion, seedSession, seedUser } from './helpers';

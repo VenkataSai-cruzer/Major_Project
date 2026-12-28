@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { v4 as uuid } from 'uuid';
+import { randomUUID as uuid } from 'node:crypto';
 import db from '../db/database';
 import { hashPassword, verifyPassword } from './passwords';
 import { DeviceError } from '../infrastructure/services/devices';

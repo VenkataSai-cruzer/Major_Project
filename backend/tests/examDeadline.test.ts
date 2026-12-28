@@ -2,7 +2,7 @@ import './setup';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
-import { v4 as uuid } from 'uuid';
+import { randomUUID as uuid } from 'node:crypto';
 import { createApp } from '../src/app';
 import { db, loginAgent, seedExam, seedQuestion, seedSession, seedUser } from './helpers';
 import {

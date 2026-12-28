@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased — chore/package-health
+
+### Changed
+- **Dependencies**: multer 1.4.5-lts.1 -> 2.5.0 (upload security),
+  `@types/multer` 2.3.0; removed unused mongoose, connect-mongo,
+  mongodb-memory-server, express-session (+types), uuid (+types,
+  replaced by Node `crypto.randomUUID`), and frontend tailwind-merge
+  (grep-proven unused); `@types/better-sqlite3` moved to
+  devDependencies; safe patch/minor updates applied via `npm update`.
+  No behaviour change intended.
+- **Code clean**: ESLint 9 flat config + Prettier added
+  (`npm run lint`, `npm run format:check`); real lint errors fixed
+  (prefer-const, useless escapes, agent `crypto` shadowing, unused
+  imports); legacy `any`/unused warnings tracked in
+  docs/CODE-HEALTH.md. Dead PortalSelectPage/StudentLoginPage removed.
+- **README** synced with the current product (SecureAssess,
+  passwordless lobby, Lab Agent, SEB strong lock, backup,
+  results/certificates, Node 20, test/lint commands).
+
 ## Unreleased — feat/ui-ux-polish
 
 ### Changed
